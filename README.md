@@ -11,13 +11,17 @@ Sans fonts (SIL Open Font License, see `assets/fonts`).
 
 ## Build
 
-Requires a C++20 compiler, CMake 3.20+, and SFML 3 (installed here in `/usr/local`).
+Requires a C++20 compiler, CMake 3.20+, Ninja and SFML 3. GoogleTest is optional (unit tests).
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
-./build/ironmarch
+cmake --preset release
+cmake --build --preset release
+./build/release/ironmarch
 ```
+
+The project opens as is in Kev-C++ (`ironmarch.kevc`), with toolbar buttons for the tests, the
+self-test and the sprite sheet. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and
+code style.
 
 Saves and the Hall of Fame are kept in `~/.local/share/ironmarch/` (or `$XDG_DATA_HOME/ironmarch`).
 
@@ -112,30 +116,36 @@ Several people can play at one PC (hotseat): each turn starts with a hand-over s
 ## Command-line tools
 
 ```sh
-./build/ironmarch --selftest --seed 3 --players 4 --map 34x22   # all-AI game with invariant and save/load checks
-./build/ironmarch --clicktest --seed 1 --aispeed 1              # plays your side with real clicks, checks every order
-./build/ironmarch --buytest --seed 7                            # buy a University, unlock, recruit and move, all in one turn
-./build/ironmarch --aimtest --seed 3                            # attack mode, and four Artillery in a city firing together
-./build/ironmarch --uitest --seed 1                             # random clicks and keys through the UI
-./build/ironmarch --shot out.png --turns 12 --dialog aim        # screenshot (dialogs: city research help menu gameover select aim route)
-./build/ironmarch --shot out.png --turns 12 --anim 60           # 60 frames of the next enemy turn
-./build/ironmarch --atlas atlas.png                             # the generated sprite sheet
+./build/release/ironmarch --selftest --seed 3 --players 4 --map 34x22   # all-AI game with invariant and save/load checks
+./build/release/ironmarch --clicktest --seed 1 --aispeed 1              # plays your side with real clicks, checks every order
+./build/release/ironmarch --buytest --seed 7                            # buy a University, unlock, recruit and move, all in one turn
+./build/release/ironmarch --aimtest --seed 3                            # attack mode, and four Artillery in a city firing together
+./build/release/ironmarch --uitest --seed 1                             # random clicks and keys through the UI
+./build/release/ironmarch --shot out.png --turns 12 --dialog aim        # screenshot (dialogs: city research help menu gameover select aim route)
+./build/release/ironmarch --shot out.png --turns 12 --anim 60           # 60 frames of the next enemy turn
+./build/release/ironmarch --atlas atlas.png                             # the generated sprite sheet
 ```
 
-Test runs keep their saves in the system temp folder, not with your games. `ctest` in the build
-directory runs the self-test.
+Test runs keep their saves in the system temp folder, not with your games. `ctest --preset release`
+runs the unit tests and the self, buy and aim tests.
 
 ## Code layout
 
-| File | What it does |
+The rules of the game (`ironmarch_core`, no graphics) are separate from the program that shows
+them (SFML). Everything on the map is an `Actor`; each kind of unit is a class derived from
+`Unit` (for example `Artillery : Gun : Vehicle : Unit`), and each building is a class derived
+from `Building`.
+
+| Folder | What it holds |
 | --- | --- |
-| `Rules` | Terrain, unit and building tables |
-| `Map` | Map, roads, map generator (landmass, capitals, neutral cities, road network) |
-| `Game` | Game state and rules: movement ranges, combat, cities, research, turns, scoring |
-| `Ai` | Computer players, one action at a time so the screen can animate each |
-| `Save` | Text save format |
-| `Art`, `MapRender` | Procedural pixel-art atlas and terrain drawing |
-| `Sound` | Procedural sound effects |
-| `Ui` | Immediate-mode Win95-style widgets |
-| `GameScreen` | The map view, selection and orders, animations, panels and dialogs |
-| `MenuScreen` | Main menu, new game options, Hall of Fame |
+| `src/actors` | `Actor`, units (`IUnit`, `Unit`, one class per kind in `units/types`), cities and buildings |
+| `src/game` | `Game` (the board and the rules), `Player`, the combat formula |
+| `src/ai` | `ComputerPlayer`, the AI, one action at a time so the screen can animate each |
+| `src/world` | Terrain, the map and the map generator |
+| `src/save` | The save format, the data folder, the Hall of Fame |
+| `src/art`, `src/ui` | Sprite drawing, widgets, sound, the menu and the game screen |
+| `src/app`, `src/devtools` | `main`, the window, and the developer test tools |
+| `tests` | GoogleTest unit tests |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the class diagrams and step-by-step guides to
+adding a unit or a building.
