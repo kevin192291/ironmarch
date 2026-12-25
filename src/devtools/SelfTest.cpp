@@ -19,22 +19,26 @@ std::string checkInvariants(const Game& g) {
     std::map<int, std::pair<int, int>> tiles;  // tile -> (owner, count)
     for (const Unit& u : g.units) {
         if (!g.map.inBounds(u.pos())) return "unit out of bounds";
+        if (u.hp() < 1 || u.hp() > kMaxHp) return "bad hp";
+        if (u.owner() < 0 || u.owner() >= static_cast<int>(g.players.size())) return "bad unit owner";
+        if (!g.player(u.owner()).alive) return "unit of a fallen empire";
+        if (u.room() < 0) return "too many units aboard a transport";
+        for (const auto& passenger : u.cargo())
+            if (passenger->isAir() || passenger->owner() != u.owner()) return "wrong kind of unit aboard a transport";
+        if (u.isAir()) continue;  // aircraft share the sky: the rules below are about holding ground
         auto [it, fresh] = tiles.insert({g.map.index(u.pos()), {u.owner(), 0}});
         if (++it->second.second > 1) {
             // Only your own cities hold more than one unit (any number), and never mixed owners.
             const City* c = g.cityAt(u.pos());
-            if (!c || c->owner() != u.owner()) return "two units on one tile outside their own city";
+            if (!c || c->owner() != u.owner()) return "two ground units on one tile outside their own city";
             if (it->second.first != u.owner()) return "units of two empires on one tile";
         }
         if (g.map.moveCost(u.pos(), u.moveClass()) >= kImpassable) return "unit on impassable terrain";
-        if (u.hp() < 1 || u.hp() > kMaxHp) return "bad hp";
-        if (u.owner() < 0 || u.owner() >= static_cast<int>(g.players.size())) return "bad unit owner";
-        if (!g.players[static_cast<size_t>(u.owner())].alive) return "unit of a fallen empire";
         if (const City* c = g.cityAt(u.pos()); c && c->owner() != u.owner()) return "unit standing in a city it does not own";
     }
     for (const City& c : g.cities) {
         if (g.map.at(c.pos()).city != c.id()) return "city index broken";
-        if (c.owner() >= 0 && !g.players[static_cast<size_t>(c.owner())].alive) return "city owned by a fallen empire";
+        if (c.owner() >= 0 && !g.player(c.owner()).alive) return "city owned by a fallen empire";
     }
     for (const Player& p : g.players) {
         if (p.money < 0) return "negative money";
@@ -99,7 +103,11 @@ std::string volleyRules(uint64_t seed, int& checked, bool verbose) {
         for (int id : mine)
             if (const Unit* u = g.unit(id); !u || u->isDone()) ++done;
         if (done != got.shots) return "units that did not attack should stay ready";
-        if (got.left > 0 && got.shots != 6 - got.lost) return "volley stopped while enemies were left";
+        // Stopping early is right only if the rest cannot get at the target (no free tile beside it).
+        if (got.left > 0)
+            for (int id : mine)
+                if (const Unit* u = g.unit(id); u && !u->isDone() && g.attackSpot(*u, target) != kNoPos)
+                    return "volley stopped while enemies were left";
         if (g.unit(other)->isDone()) return "a unit of another kind joined the volley";
         for (int id : mine)
             if (const Unit* u = g.unit(id); u && !u->isDone() && u->pos() != cap->pos()) return "a unit that did not attack moved";
@@ -147,7 +155,9 @@ int runSelfTest(int turns, uint64_t seed, int players, int mapW, int mapH, bool 
     while (!g.over && guard++ < 100000) {
         ai.playTurn(g, g.current);
         g.events.clear();
-        if (const std::string err = checkInvariants(g); !err.empty()) {
+        // (With many empires, after each round: the check looks at the whole board.)
+        const bool check = players <= 8 || g.current == 0;
+        if (const std::string err = check ? checkInvariants(g) : ""; !err.empty()) {
             std::printf("FAIL turn %d player %d: %s\n", g.turn, g.current, err.c_str());
             return 1;
         }
@@ -159,7 +169,9 @@ int runSelfTest(int turns, uint64_t seed, int players, int mapW, int mapH, bool 
             for (const City& c : g.cities)
                 if (c.owner() < 0) ++neutral;
             std::printf("-- turn %d (neutral cities %d)\n", g.turn, neutral);
+            std::printf("   %.1fs, %zu units\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), g.units.size());
             for (const Player& p : g.players) {
+                if (p.id >= 8) break;
                 int unlocked = 0, buildings = 0;
                 for (bool b : p.unlocked) unlocked += b ? 1 : 0;
                 for (const City& c : g.cities)

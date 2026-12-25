@@ -46,6 +46,7 @@ public:
     int research() const;    // research points a turn
     int defensePct() const;  // extra defence for the units inside
     int healPerTurn() const;
+    int radarRange() const;  // tiles within which stealth aircraft show (0 = none)
     bool canRecruitVehicles() const;
 
 private:

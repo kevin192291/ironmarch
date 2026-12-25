@@ -1,18 +1,31 @@
-// GameScreen: setup, the frame loop and layout.
+// GameScreen: the frame, turns, selection and windows. The parts it is made of do the drawing.
 
 #include "ui/GameScreen.hpp"
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <ctime>
 
-#include "ai/ComputerPlayer.hpp"
 #include "save/HallOfFame.hpp"
 #include "save/Paths.hpp"
 #include "save/Save.hpp"
 #include "ui/GameScreenShared.hpp"
-#include "ui/MapRender.hpp"
+#include "ui/UnitOrders.hpp"
+#include "ui/animations/AnimationPlayer.hpp"
+#include "ui/dialogs/CityDialog.hpp"
+#include "ui/dialogs/ConfirmEndDialog.hpp"
+#include "ui/dialogs/GameOverDialog.hpp"
+#include "ui/dialogs/HandoverDialog.hpp"
+#include "ui/dialogs/HelpDialog.hpp"
+#include "ui/dialogs/MenuDialog.hpp"
+#include "ui/dialogs/MineDialog.hpp"
+#include "ui/dialogs/ResearchDialog.hpp"
+#include "ui/map/MapView.hpp"
+#include "ui/modes/AimMode.hpp"
+#include "ui/modes/BaseMode.hpp"
+#include "ui/modes/MoveMode.hpp"
+#include "ui/panels/SidePanel.hpp"
+#include "ui/panels/StatusBar.hpp"
+#include "ui/panels/TopBar.hpp"
 
 namespace im {
 
@@ -21,117 +34,30 @@ using namespace screen;
 int GameScreen::aiSpeed = 0;
 
 GameScreen::GameScreen(Ui& ui, Art& art, Sound& sound, std::unique_ptr<Game> game)
-    : ui_(ui), art_(art), snd_(sound), g_(std::move(game)) {
-    mapText_ = std::make_unique<sf::Text>(ui_.fontBold, "", 12);
+    : ui_(ui),
+      art_(art),
+      snd_(sound),
+      g_(std::move(game)),
+      camera_(ui),
+      animations_(std::make_unique<AnimationPlayer>(*this)),
+      orders_(std::make_unique<UnitOrders>(*this)),
+      mapView_(std::make_unique<MapView>(*this)),
+      topBar_(std::make_unique<TopBar>(*this)),
+      sidePanel_(std::make_unique<SidePanel>(*this)),
+      statusBar_(std::make_unique<StatusBar>(*this)),
+      mode_(std::make_unique<MoveMode>(*this)) {
     for (const Player& p : g_->players)
         if (p.human) {
             viewer_ = p.id;
             break;
         }
-    if (g_->players[static_cast<size_t>(g_->current)].human) viewer_ = g_->current;
+    if (g_->player(g_->current).human) viewer_ = g_->current;
     g_->events.clear();  // what happened before this screen existed is not replayed
 }
 
-void GameScreen::setStatus(const std::string& s) {
-    status_ = s;
-    statusTime_ = 4.f;
-}
+GameScreen::~GameScreen() = default;
 
-bool GameScreen::humanTurn() const { return !g_->over && g_->players[static_cast<size_t>(g_->current)].human; }
-
-bool GameScreen::canCommand() const {
-    return humanTurn() && g_->current == viewer_ && anims_.empty() && dlg_ == Dlg::None;
-}
-
-sf::FloatRect GameScreen::centered(float w, float h) const {
-    w = std::min(w, W_ - 8.f);
-    h = std::min(h, H_ - 8.f);
-    return {{std::round((W_ - w) / 2.f), std::round((H_ - h) / 2.f)}, {w, h}};
-}
-
-std::string GameScreen::unitLine(int type) const {
-    const Unit& u = unitKind(type);
-    std::string s = "Atk " + std::to_string(u.attack()) + "  Def " + std::to_string(u.defense()) + "  Move " + std::to_string(u.moves());
-    if (u.isRanged()) s += "  Range " + std::to_string(u.minRange()) + "-" + std::to_string(u.maxRange());
-    return s;
-}
-
-std::string GameScreen::unitLabel(int uid) const {
-    const Unit* u = g_->unit(uid);
-    for (const Ghost& gh : ghosts_)
-        if (gh.u->id() == uid) u = gh.u.get();
-    if (!u) return "unit";
-    const std::string adj = u->owner() == viewer_ ? "your" : g_->players[static_cast<size_t>(u->owner())].adjective();
-    return adj + " " + u->name();
-}
-
-void GameScreen::openDialog(const std::string& which) {
-    if (which == "city") {
-        for (const City& c : g_->cities)
-            if (c.owner() == viewer_) {
-                openCity(c.id());
-                return;
-            }
-    }
-    if (which == "research") dlg_ = Dlg::Research;
-    if (which == "help") dlg_ = Dlg::Help;
-    if (which == "menu") dlg_ = Dlg::Menu;
-    if (which == "gameover") dlg_ = Dlg::GameOver;
-    if (which == "select") {
-        // Prefer a unit that has someone to attack, so the screenshot shows both colours.
-        int pick = -1;
-        for (const Unit& u : g_->units)
-            if (u.owner() == viewer_ && g_->canAct(u)) {
-                if (pick < 0) pick = u.id();
-                if (!g_->attackTargets(u).empty()) {
-                    pick = u.id();
-                    break;
-                }
-            }
-        if (pick >= 0) select(pick);
-    }
-}
-
-void GameScreen::openCity(int cityId) {
-    dlgCity_ = cityId;
-    dlg_ = Dlg::City;
-    cityScrollFor_ = -1;  // the unit list starts at the top each time the window opens
-    snd_.play(Sfx::Click, 40.f);
-}
-
-void GameScreen::closeDialog() {
-    if (dlg_ == Dlg::Research) {
-        // Closing without a pick still gives the new University's unit: the one highlighted.
-        Player& p = me();
-        if (p.breakthroughs > 0 && g_->current == viewer_ && p.research >= 0) {
-            const int t = p.research;
-            if (g_->useBreakthrough(viewer_, t)) {
-                drainEvents();
-                setStatus(std::string("Your new University discovered the ") + unitKind(t).name() + ". You can recruit it now.");
-            }
-        }
-        if (researchIntro_) {
-            // Back to the city it was bought in, ready to recruit the new unit.
-            researchIntro_ = false;
-            dlg_ = g_->city(dlgCity_) ? Dlg::City : Dlg::None;
-            return;
-        }
-    }
-    dlg_ = Dlg::None;
-    researchIntro_ = false;
-}
-
-std::string GameScreen::researchEta(int type) const {
-    const Player& p = g_->players[static_cast<size_t>(viewer_)];
-    const int rpt = g_->researchPerTurn(viewer_);
-    if (type >= 0 && p.breakthroughs > 0) return "now";  // a University bought this turn discovers it at once
-    if (type < 0 || rpt <= 0) return "";
-    const int left = std::max(0, unitKind(type).researchCost() - p.rp);
-    const int turns = std::max(1, (left + rpt - 1) / rpt);
-    return turns == 1 ? "next turn" : std::to_string(turns) + " turns";
-}
-
-// ---------------------------------------------------------------- frame
+// ---------------------------------------------------------------- the frame
 
 GameScreen::Action GameScreen::frame(sf::RenderTarget& target, Input& in, float dt) {
     t_ = &target;
@@ -139,61 +65,34 @@ GameScreen::Action GameScreen::frame(sf::RenderTarget& target, Input& in, float 
     dt_ = dt;
     time_ += dt;
     pending_ = Action::None;
+    retired_.clear();
     ui_.begin(target, in);
-    const sf::Vector2f sz = ui_.size();
-    W_ = sz.x;
-    H_ = sz.y;
     layout();
-    placeMap();
-    if (statusTime_ > 0.f) statusTime_ -= dt;
+    camera_.place(rMap_, g_->map);
+    if (lastTurn_ < 0 && !g_->placing) showHome();
+    statusBar_->update(dt);
     if (bannerTime_ > 0.f) bannerTime_ -= dt;
     if (pingTime_ > 0.f) pingTime_ -= dt;
-    dlgAtStart_ = dlg_;
+    dialogAtStart_ = dialog();
 
     detectTurnStart();
-    updateAnims(dt * speedFactor());
-    if (anims_.empty()) runAi();
-    if (g_->over && anims_.empty() && !gameOverShown_) {
-        gameOverShown_ = true;
-        deselect();
-        dlg_ = Dlg::GameOver;
-        recordHallOfFame();
-        snd_.play(g_->winner == viewer_ ? Sfx::Victory : Sfx::Defeat);
-    }
+    animations_->update(dt * speedFactor());
+    if (!busy()) runAi();
+    if (g_->over && !busy() && !gameOverShown_) showGameOver();
 
-    const bool modal = dlg_ != Dlg::None;
-    ui_.enabled = !modal;
-    if (!modal) handleKeys();
-    if (reSel_ >= 0 && canCommand()) {
-        sel_ = reSel_;
-        reSel_ = -1;
+    ui_.enabled = !dialogOpen();
+    if (!dialogOpen()) {
+        if (!camera_.handleInput(in, mapView_->isOnMap(in.mouse), dt))
+            setStatus("The whole map is in view. Zoom in first (mouse wheel, or the + key), then drag it or scroll.");
+        handleKeys();
     }
-    Unit* su = selected();
-    if (su && canCommand()) {
-        mm_ = g_->moveMap(*su);
-        targets_ = g_->attackTargets(*su, mm_);
-        squad_ = g_->squad(*su);
-        if (reAim_) {
-            // A volley has played: the guns still ready aim at the next enemy.
-            aiming_ = true;
-            volley_ = reAim_ == 2 && squad_.size() >= 2;
-            reAim_ = 0;
-        }
-        if (squad_.size() < 2) volley_ = false;
-    } else {
-        mm_ = MoveMap{};
-        targets_.clear();
-        squad_.clear();
-        aiming_ = false;
-    }
-    if (aiming_ && su) computeZone(*su);
-    else zone_.clear();
+    refreshReach();
 
     target.clear(sf::Color(40, 40, 40));
-    drawMap();
-    drawTopBar();
-    drawSide();
-    drawStatusBar();
+    mapView_->draw(rMap_);
+    topBar_->draw(rTop_);
+    sidePanel_->draw(rSide_);
+    statusBar_->draw(rStatus_, mapView_->hint());
     drawBanner();
     ui_.enabled = true;
     drawDialog();
@@ -202,52 +101,404 @@ GameScreen::Action GameScreen::frame(sf::RenderTarget& target, Input& in, float 
 }
 
 void GameScreen::layout() {
-    rTop_ = {{0.f, 0.f}, {W_, kTopH}};
-    rStatus_ = {{0.f, H_ - kStatusH}, {W_, kStatusH}};
-    rSide_ = {{W_ - kSideW, kTopH}, {kSideW, H_ - kTopH - kStatusH}};
-    rMap_ = {{0.f, kTopH}, {W_ - kSideW, H_ - kTopH - kStatusH}};
+    const sf::Vector2f size = ui_.size();
+    const float middle = size.y - kTopH - kStatusH;
+    rTop_ = {{0.f, 0.f}, {size.x, kTopH}};
+    rStatus_ = {{0.f, size.y - kStatusH}, {size.x, kStatusH}};
+    rSide_ = {{size.x - kSideW, kTopH}, {kSideW, middle}};
+    rMap_ = {{0.f, kTopH}, {size.x - kSideW, middle}};
 }
 
-void GameScreen::placeMap() {
-    const float sc = ui_.scale;
-    const sf::FloatRect real{{rMap_.position.x * sc, rMap_.position.y * sc}, {rMap_.size.x * sc, rMap_.size.y * sc}};
-    const float ww = static_cast<float>(g_->map.w) * kT;
-    const float wh = static_cast<float>(g_->map.h) * kT;
-    float s = std::min((real.size.x - 6.f * sc) / ww, (real.size.y - 6.f * sc) / wh);
-    if (s >= 1.f) {
-        const float fl = std::floor(s);
-        if (fl / s >= 0.95f) s = fl;  // whole numbers keep the pixels crisp when it costs little room
+void GameScreen::refreshReach() {
+    if (selectLater_ >= 0 && canCommand()) {
+        sel_ = selectLater_;
+        selectLater_ = -1;
     }
-    mapScale_ = std::max(0.2f, s);
-    mapOrigin_ = {std::round(real.position.x + (real.size.x - ww * mapScale_) / 2.f),
-                  std::round(real.position.y + (real.size.y - wh * mapScale_) / 2.f)};
-    const int k = std::clamp(static_cast<int>(std::ceil(mapScale_ - 0.001f)), 1, 3);
-    if (k != rtScale_ || !world_) {
-        world_ = std::make_unique<sf::RenderTexture>();
-        if (!world_->resize({static_cast<unsigned>(ww) * static_cast<unsigned>(k), static_cast<unsigned>(wh) * static_cast<unsigned>(k)})) {
-            world_.reset();
-            return;
+    const Unit* su = selected();
+    if (!su || !canCommand()) {
+        reach_ = {};
+        if (mode_->endsWhenBusy()) startMode<MoveMode>();
+        return;
+    }
+    if (!mode_->isStillPossible()) startMode<MoveMode>();
+    reach_.squad = g_->squad(*su);
+    if (reAim_ != ReAim::No) {
+        // A volley has played: the guns still ready aim at the next enemy.
+        startMode<AimMode>(reAim_ == ReAim::Together);
+        reAim_ = ReAim::No;
+    }
+    reach_.moves = mode_->findMoves(*su);
+    reach_.targets = mode_->findTargets(*su, reach_.moves);
+    mode_->refresh(*su);
+}
+
+void GameScreen::handleKeys() {
+    for (K k : in_->keys) {
+        switch (k) {
+            case K::Enter: requestEndTurn(); break;
+            case K::Space: orders_->finish(); break;
+            case K::N:
+            case K::Tab: selectNext(); break;
+            case K::R:
+            case K::T: open<ResearchDialog>(); break;
+            case K::H:
+            case K::F1: open<HelpDialog>(); break;
+            case K::C: {
+                const Unit* u = selected();
+                const P tile = u ? u->pos() : inspect_;
+                const City* c = g_->cityAt(tile);
+                if (c && c->owner() == viewer_ && humanTurn()) openCity(c->id());
+                else if (g_->mineAt(tile)) openMine(g_->map.at(tile).mine);
+                break;
+            }
+            case K::F:
+                // F: aim with this unit alone (or stop aiming). G: aim with all of its kind in the city.
+                orders_->toggleAim(false);
+                break;
+            case K::G:
+                orders_->toggleAim(true);
+                break;
+            case K::L: orders_->load(); break;
+            case K::U: orders_->nextPassenger(); break;
+            case K::B: orders_->openMine(); break;
+            case K::Escape:
+                if (mode_->cancel()) break;
+                if (sel_ >= 0) deselect();
+                else open<MenuDialog>();
+                break;
+            case K::F5: quickSave(); break;
+            case K::F9: pending_ = Action::LoadQuick; break;
+            case K::M:
+                snd_.muted = !snd_.muted;
+                setStatus(snd_.muted ? "Sound off." : "Sound on.");
+                break;
+            default: break;
         }
-        rtScale_ = k;
     }
 }
 
-P GameScreen::tileAtMouse() const {
-    if (!rMap_.contains(in_->mouse)) return kNoPos;
-    const sf::Vector2f real = in_->mouse * ui_.scale;
-    const sf::Vector2f w = (real - mapOrigin_) / mapScale_;
-    const P p{static_cast<int>(std::floor(w.x / kT)), static_cast<int>(std::floor(w.y / kT))};
-    return g_->map.inBounds(p) ? p : kNoPos;
+void GameScreen::drawBanner() {
+    if (bannerTime_ <= 0.f || banner_.empty()) return;
+    const float a = std::clamp(bannerTime_ / 0.4f, 0.f, 1.f);
+    const float w = std::max(ui_.textWidth(banner_, 22, true), ui_.textWidth(bannerSub_, 12)) + 40.f;
+    const sf::FloatRect r{{rMap_.position.x + (rMap_.size.x - w) / 2.f, rMap_.position.y + 14.f}, {w, 52.f}};
+    ui_.rect(r, sf::Color(0, 0, 0, static_cast<uint8_t>(170 * a)));
+    ui_.frame(r, sf::Color(255, 220, 120, static_cast<uint8_t>(200 * a)));
+    ui_.text(banner_, r.position.x + w / 2.f, r.position.y + 4.f, 22, sf::Color(255, 230, 140, static_cast<uint8_t>(255 * a)), Align::Center,
+             true);
+    ui_.text(bannerSub_, r.position.x + w / 2.f, r.position.y + 32.f, 12, sf::Color(235, 235, 235, static_cast<uint8_t>(255 * a)),
+             Align::Center);
 }
 
-sf::Vector2f GameScreen::tileCenter(P p) const { return at(p) + sf::Vector2f{kT / 2.f, kT / 2.f}; }
+// ---------------------------------------------------------------- turns
+
+bool GameScreen::humanTurn() const { return !g_->over && g_->player(g_->current).human; }
+
+bool GameScreen::canCommand() const { return !g_->placing && humanTurn() && g_->current == viewer_ && !busy() && !dialogOpen(); }
+
+bool GameScreen::busy() const { return animations_->isBusy(); }
+
+void GameScreen::detectTurnStart() {
+    if (g_->turn == lastTurn_ && g_->current == lastPlayer_) return;
+    lastTurn_ = g_->turn;
+    lastPlayer_ = g_->current;
+    animations_->clearCaption();
+    if (g_->over) return;
+    const Player& p = g_->player(g_->current);
+    if (!p.human) {
+        aiPause_ = aiSpeed == 2 || g_->players.size() > 8 ? 0.f : 0.25f;
+        return;
+    }
+    viewer_ = g_->current;
+    deselect();
+    if (g_->placing) return startPlacing(p);
+    if (camera_.isZoomedIn()) {
+        // If none of this player's cities is in view, go to one (hotseat, or loading a game).
+        const City* home = nullptr;
+        bool inView = false;
+        for (const City& c : g_->cities) {
+            if (c.owner() != viewer_) continue;
+            if (!home || c.isCapital()) home = &c;
+            inView = inView || rMap_.contains(tileToUi(c.pos()));
+        }
+        if (home && !inView) camera_.bringIntoView(home->pos());
+    }
+    const auto humans = std::count_if(g_->players.begin(), g_->players.end(), [](const Player& o) { return o.human && o.alive; });
+    if (humans > 1) open<HandoverDialog>();
+    if (!saveToFile(*g_, savePath("autosave"))) setStatus("Autosave failed!");
+    showBanner("Turn " + std::to_string(g_->turn), p.empire + ": your move. Income " + plus(g_->income(viewer_)) + " credits.", 2.2f);
+    snd_.play(Sfx::Turn, 45.f);
+}
+
+void GameScreen::startPlacing(const Player& p) {
+    camera_.showAll();
+    startMode<BaseMode>();
+    showBanner("Choose your base", p.name + " of the " + p.empire + ": click where your capital should stand.", 5.f);
+}
+
+void GameScreen::foundBase(P tile) {
+    if (!g_->foundBase(tile)) return;
+    playEvents();
+    statusBar_->hush();  // whatever was wrong with an earlier choice no longer matters
+    snd_.play(Sfx::Found, 60.f);
+    lastTurn_ = -1;  // the next person's choice, or the first turn, starts now
+}
+
+void GameScreen::showHome() {
+    P home = kNoPos;
+    bool capital = false;
+    for (const City& c : g_->cities) {
+        if (c.owner() != viewer_ || (home != kNoPos && (capital || !c.isCapital()))) continue;
+        home = c.pos();
+        capital = c.isCapital();
+    }
+    camera_.lookAt(home);
+}
+
+void GameScreen::runAi() {
+    if (g_->over || dialogOpen() || humanTurn()) return;
+    if (aiPause_ > 0.f) {
+        aiPause_ -= dt_ * speedFactor();
+        return;
+    }
+    // As much as fits in part of a frame. What happens out of the player's sight is not animated,
+    // so many empires can move in one go.
+    const int budget = g_->players.size() > 8 ? 30 : 12;
+    sf::Clock clock;
+    while (!busy() && !g_->over && !humanTurn() && clock.getElapsedTime().asMilliseconds() < budget) {
+        if (!ai_.step(*g_, g_->current)) {
+            g_->endTurn();
+            playEvents();
+            if (aiSpeed < 2 && g_->players.size() <= 8) break;  // a moment between empires
+            continue;
+        }
+        playEvents();
+    }
+}
 
 float GameScreen::speedFactor() const {
     if (humanTurn() && g_->current == viewer_) return 1.f;
     float f = aiSpeed == 1 ? 2.5f : 1.f;
-    if (!anims_.empty() && !anims_.front().focus) f *= 2.2f;  // rivals fighting each other: quicker
+    if (!animations_->isAboutViewer()) f *= 2.2f;  // rivals fighting each other: quicker
     if (in_ && in_->isHeld(K::Space)) f *= 4.f;
     return f;
+}
+
+void GameScreen::playEvents(bool salvo) { animations_->playEvents(salvo); }
+
+void GameScreen::requestEndTurn() {
+    if (!canCommand()) return;
+    if (g_->readyUnits(viewer_) > 0) open<ConfirmEndDialog>();
+    else endTurn();
+}
+
+void GameScreen::endTurn() {
+    deselect();
+    g_->endTurn();
+    playEvents();
+}
+
+void GameScreen::showGameOver() {
+    gameOverShown_ = true;
+    deselect();
+    open<GameOverDialog>();
+    recordHallOfFame();
+    snd_.play(g_->winner == viewer_ ? Sfx::Victory : Sfx::Defeat);
+}
+
+void GameScreen::quickSave() {
+    if (g_->placing) {
+        setStatus("Choose where your base stands first, then you can save.");
+        return;
+    }
+    if (saveToFile(*g_, savePath("quicksave"))) setStatus("Game saved. F9 loads it.");
+    else setStatus("Could not save the game!");
+}
+
+void GameScreen::recordHallOfFame() {
+    const std::time_t now = std::time(nullptr);
+    char date[32];
+    std::strftime(date, sizeof(date), "%Y-%m-%d", std::localtime(&now));
+    const char* diff[] = {"Easy", "Normal", "Hard"};
+    for (const Player& p : g_->players) {
+        if (!p.human) continue;
+        HofEntry e;
+        e.score = g_->computeScore(p.id);
+        e.name = p.name;
+        e.empire = p.empire;
+        e.outcome = g_->winner == p.id ? "Victory" : (p.alive ? "Survived" : "Defeated");
+        e.turn = std::min(g_->turn, g_->settings.turnLimit > 0 ? g_->settings.turnLimit : g_->turn);
+        e.date = date;
+        e.details = std::string(diff[static_cast<int>(g_->settings.difficulty)]) + ", " + std::to_string(g_->map.w) + "x" +
+                    std::to_string(g_->map.h) + ", " + std::to_string(g_->players.size() - 1) + " rivals";
+        const int rank = addToHallOfFame(e);
+        if (p.id == viewer_) hofNote_ = rank > 0 ? "Entered the Hall of Fame at rank #" + std::to_string(rank) + "!" : "";
+    }
+}
+
+// ---------------------------------------------------------------- selection and modes
+
+Unit* GameScreen::selected() const {
+    Unit* u = g_->unit(sel_);
+    return u && u->owner() == viewer_ ? u : nullptr;
+}
+
+void GameScreen::select(int uid) {
+    const Unit* u = g_->unit(uid);
+    if (!u) return;
+    deselect();
+    sel_ = uid;
+    inspect_ = u->pos();
+    snd_.play(Sfx::Select, 40.f);
+}
+
+void GameScreen::deselect() {
+    sel_ = -1;
+    selectLater_ = -1;
+    reAim_ = ReAim::No;
+    startMode<MoveMode>();
+}
+
+void GameScreen::selectLater(int uid, ReAim aim) {
+    selectLater_ = uid;
+    reAim_ = aim;
+}
+
+void GameScreen::selectNext() {
+    if (!canCommand()) return;
+    std::vector<int> ids;
+    for (const Unit* u : g_->units.ownedBy(viewer_))
+        if (g_->wantsOrders(*u)) ids.push_back(u->id());
+    if (ids.empty())  // then those that could still go on
+        for (const Unit* u : g_->units.ownedBy(viewer_))
+            if (g_->canAct(*u) && !g_->workedMine(*u)) ids.push_back(u->id());
+    if (ids.empty()) {
+        setStatus("All your units have acted. Press Enter or click End Turn.");
+        deselect();
+        return;
+    }
+    int pick = ids.front();
+    for (int id : ids)
+        if (id > sel_) {
+            pick = id;
+            break;
+        }
+    select(pick);
+    camera_.bringIntoView(g_->unit(pick)->pos());
+}
+
+void GameScreen::setMode(std::unique_ptr<MapMode> mode) {
+    retired_.push_back(std::move(mode_));
+    mode_ = std::move(mode);
+}
+
+// ---------------------------------------------------------------- windows
+
+void GameScreen::show(std::unique_ptr<Dialog> dialog, bool keepOthers) {
+    if (!keepOthers) {
+        for (auto& d : dialogs_) retired_.push_back(std::move(d));
+        dialogs_.clear();
+    }
+    dialogs_.push_back(std::move(dialog));
+}
+
+void GameScreen::closeDialog(const Dialog& closed) {
+    if (dialog() != &closed) return;  // it was replaced by another already
+    dialogs_.back()->closing();
+    retired_.push_back(std::move(dialogs_.back()));
+    dialogs_.pop_back();
+}
+
+void GameScreen::openCity(int cityId) {
+    open<CityDialog>(cityId);
+    snd_.play(Sfx::Click, 40.f);
+}
+
+void GameScreen::openMine(int mineId) {
+    open<MineDialog>(mineId);
+    snd_.play(Sfx::Click, 40.f);
+}
+
+void GameScreen::drawDialog() {
+    Dialog* top = dialog();
+    if (!top) return;
+    const bool fresh = top != dialogAtStart_;
+    // A window opened by this frame's click must not also take that click: a button under the
+    // cursor would fire at once.
+    const auto pressed = in_->pressed;
+    const auto released = in_->released;
+    if (fresh) {
+        in_->pressed = {};
+        in_->released = {};
+    }
+    top->setFresh(fresh);
+    top->draw();
+    if (!fresh && top->closesOnEscape() && in_->hit(K::Escape)) closeDialog(*top);
+    if (fresh) {
+        in_->pressed = pressed;
+        in_->released = released;
+    }
+}
+
+// ---------------------------------------------------------------- telling the player things
+
+void GameScreen::setStatus(const std::string& s) { statusBar_->say(s); }
+
+void GameScreen::showBanner(const std::string& title, const std::string& sub, float seconds) {
+    banner_ = title;
+    bannerSub_ = sub;
+    bannerTime_ = seconds;
+}
+
+void GameScreen::ping(P tile) {
+    ping_ = tile;
+    pingTime_ = 1.6f;
+    camera_.bringIntoView(tile);
+}
+
+// ---------------------------------------------------------------- for screenshots and tests
+
+void GameScreen::openDialog(const std::string& which) {
+    if (which == "city") {
+        for (const City& c : g_->cities)
+            if (c.owner() == viewer_) return openCity(c.id());
+    }
+    if (which == "mine" && !g_->mines.empty()) {
+        // One of the viewer's, if they work any.
+        int id = 0;
+        for (const Unit* u : g_->units.ownedBy(viewer_))
+            if (g_->workedMine(*u)) id = g_->map.at(u->pos()).mine;
+        return openMine(id);
+    }
+    if (which == "research") open<ResearchDialog>();
+    if (which == "help") open<HelpDialog>();
+    if (which == "menu") open<MenuDialog>();
+    if (which == "gameover") open<GameOverDialog>();
+    if (which != "select") return;
+    // Prefer a unit that has someone to attack, so the screenshot shows both colours.
+    int pick = -1;
+    for (const Unit& u : g_->units)
+        if (u.owner() == viewer_ && g_->canAct(u)) {
+            if (pick < 0) pick = u.id();
+            if (!g_->attackTargets(u).empty()) {
+                pick = u.id();
+                break;
+            }
+        }
+    if (pick >= 0) select(pick);
+}
+
+bool GameScreen::isOpen(const std::string& name) const { return dialog() && dialog()->name() == name; }
+sf::Vector2f GameScreen::researchBox(int type) const { return researchOpen() ? dialog()->rowOf(type) : sf::Vector2f{-1.f, -1.f}; }
+sf::Vector2f GameScreen::unitRow(int uid) const { return cityOpen() || mineOpen() ? dialog()->rowOf(uid) : sf::Vector2f{-1.f, -1.f}; }
+sf::Vector2f GameScreen::cityListCenter() const { return cityOpen() ? dialog()->listCenter() : sf::Vector2f{-1.f, -1.f}; }
+bool GameScreen::aiming() const { return mode_->isAiming(); }
+bool GameScreen::aimingTogether() const { return mode_->isAimingTogether(); }
+bool GameScreen::wantsCrosshair() const { return aiming() && hover_ != kNoPos && !dialogOpen(); }
+
+int GameScreen::liveAttacks() const {
+    const auto live = animations_->live();
+    return static_cast<int>(std::count_if(live.begin(), live.end(), [](const Animation* a) { return a->isAttack(); }));
 }
 
 }  // namespace im

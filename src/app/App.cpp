@@ -15,6 +15,7 @@
 #include "ai/ComputerPlayer.hpp"
 #include "app/Args.hpp"
 #include "game/Game.hpp"
+#include "save/MapFile.hpp"
 #include "save/Paths.hpp"
 #include "save/Save.hpp"
 #include "ui/Art.hpp"
@@ -63,6 +64,7 @@ public:
             else handleMenuAction(menu_->frame(window_, in_, dt));
             updateCursor();
             window_.display();
+            if (starting_ && --starting_ == 0) startGame();
         }
         return 0;
     }
@@ -82,6 +84,8 @@ private:
     bool userScale_ = false;
     bool fullscreen_ = false;
     sf::Vector2u windowSize_;
+    int starting_ = 0;  // frames until the new game is made (so the "please wait" shows first)
+    GameSettings next_;
 
     // Crosshair pointer while a unit is aiming over the map.
     void updateCursor() {
@@ -101,11 +105,7 @@ private:
         else window_.create(sf::VideoMode(windowSize_), "Ironmarch", sf::Style::Default);
         window_.setFramerateLimit(60);
         window_.setKeyRepeatEnabled(true);
-        const sf::IntRect r = art_.unit(U_LightTank, 0);
-        sf::Image icon({32, 32}, sf::Color::Transparent);
-        for (unsigned y = 0; y < 32; ++y)
-            for (unsigned x = 0; x < 32; ++x)
-                icon.setPixel({x, y}, art_.image.getPixel({static_cast<unsigned>(r.position.x) + x, static_cast<unsigned>(r.position.y) + y}));
+        const sf::Image icon = art_.appIcon();
         window_.setIcon(icon.getSize(), icon.getPixelsPtr());
         fitScale(window_.getSize());
     }
@@ -179,7 +179,8 @@ private:
             } else if (const auto* te = ev->getIf<sf::Event::TextEntered>()) {
                 in_.text.push_back(te->unicode);
             } else if (ev->is<sf::Event::MouseLeft>()) {
-                in_.mouse = {-1000.f, -1000.f};
+                // (Not while a button is held: the map may be being dragged past the edge.)
+                if (in_.down == decltype(in_.down){}) in_.mouse = {-1000.f, -1000.f};
             } else if (ev->is<sf::Event::FocusLost>()) {
                 in_.held = {};
                 in_.down = {};
@@ -205,13 +206,46 @@ private:
         return true;
     }
 
+    void startGame() {
+        if (!menu_ || game_) return;
+        MapData data;
+        std::string note = "Click where your base should stand.";
+        if (const std::string file = menu_->mapFile(); !file.empty()) {
+            std::string why;
+            if (!loadMapFile(data, file, &why)) {
+                menu_->setMessage("Cannot use this map: " + why);
+                return;
+            }
+        } else {
+            if (!generateMap(data, next_.mapW, next_.mapH, next_.seed)) {
+                menu_->setMessage("Could not make a map. Please try again.");
+                return;
+            }
+            if (menu_->keepMap()) {
+                const std::string path = newMapPath(data.name, data.map.w, data.map.h);
+                note = saveMapFile(data, path) ? "Map saved as maps/" + std::filesystem::path(path).filename().string() + ". " + note
+                                               : "The map could not be saved to " + mapsDir() + ". " + note;
+            }
+        }
+        auto g = std::make_unique<Game>();
+        if (!g->newGame(next_, data)) {
+            menu_->setMessage("This map has no room for two empires.");
+            return;
+        }
+        menu_->setMessage("");
+        game_ = std::make_unique<GameScreen>(ui_, art_, snd_, std::move(g));
+        game_->setStatus(note);
+        snd_.play(Sfx::Found, 50.f);
+    }
+
     void handleMenuAction(MenuScreen::Action a) {
         switch (a) {
             case MenuScreen::Action::NewGame: {
-                auto g = std::make_unique<Game>();
-                g->newGame(menu_->settings());
-                game_ = std::make_unique<GameScreen>(ui_, art_, snd_, std::move(g));
-                snd_.play(Sfx::Found, 50.f);
+                if (starting_) break;
+                next_ = menu_->settings();
+                starting_ = 2;
+                menu_->setMessage(menu_->mapFile().empty() ? "Making a map of " + std::to_string(next_.mapW) + " x " + std::to_string(next_.mapH) + " tiles..."
+                                                           : "Loading the map...");
                 break;
             }
             case MenuScreen::Action::Continue: loadGame("autosave"); break;

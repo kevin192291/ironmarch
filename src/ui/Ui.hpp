@@ -3,8 +3,10 @@
 
 #include <SFML/Graphics.hpp>
 #include <array>
+#include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace im {
@@ -77,6 +79,7 @@ public:
     float text(const std::string& s, float x, float y, unsigned size = 12, sf::Color c = pal::Text, Align a = Align::Left,
                bool bold = false, float outline = 0.f);
     float textWidth(const std::string& s, unsigned size = 12, bool bold = false);
+    // Measuring text is slow, so the lines are remembered: windows ask for them again every frame.
     std::vector<std::string> wrap(const std::string& s, float width, unsigned size = 12);
     void sprite(const sf::Texture& tex, sf::IntRect src, sf::Vector2f pos, float scale = 1.f, sf::Color tint = sf::Color::White);
 
@@ -109,6 +112,7 @@ public:
     sf::Font fontBold;
 
 private:
+    std::map<std::tuple<std::string, float, unsigned, float>, std::vector<std::string>> wrapped_;  // by text, width, size, scale
     std::unique_ptr<sf::Text> txt_;
     sf::RectangleShape shape_;
     std::string tip_;

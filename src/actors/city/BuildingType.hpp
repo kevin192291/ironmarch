@@ -4,6 +4,6 @@
 
 namespace im {
 
-enum BuildingType : int { B_Factory, B_Bank, B_University, B_Bunker, B_Hospital, B_Count };
+enum BuildingType : int { B_Factory, B_Bank, B_University, B_Bunker, B_Hospital, B_Radar, B_Count };
 
 }  // namespace im

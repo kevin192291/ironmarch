@@ -34,7 +34,7 @@ std::vector<const Building*> City::buildings() const {
 }
 
 int City::baseTax() const {
-    static const int kTax[] = {0, 6, 10, 14, 20};
+    static const int kTax[] = {0, 3, 6, 10, 20};
     return kTax[std::clamp(size_, 0, 4)];
 }
 
@@ -61,6 +61,12 @@ int City::healPerTurn() const {
     int heal = kHealPerTurn;
     for (const Building* b : buildings()) heal = std::max(heal, b->healPerTurn());
     return heal;
+}
+
+int City::radarRange() const {
+    int range = 0;
+    for (const Building* b : buildings()) range = std::max(range, b->radarRange());
+    return range;
 }
 
 bool City::canRecruitVehicles() const {

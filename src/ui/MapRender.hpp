@@ -14,4 +14,7 @@ void addSolid(sf::VertexArray& va, const Art& art, sf::FloatRect r, sf::Color co
 // Terrain for one tile (base, shoreline, road, feature) drawn at `at`, `scale` pixels per atlas pixel.
 void addTerrainTile(sf::VertexArray& va, const Art& art, const Map& map, P p, sf::Vector2f at, float time, float scale = 1.f);
 
+// A city of this size and colour (-1 = neutral) on its tile.
+void addCity(sf::VertexArray& va, const Art& art, const Map& map, P p, int size, int color, sf::Vector2f at, float scale = 1.f);
+
 }  // namespace im

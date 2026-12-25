@@ -12,7 +12,7 @@ const UnitStats& RocketLauncher::stats() const {
         .name = "Rocket Launcher",
         .description = "Rockets reach 3 to 8 tiles away. Cannot move and fire in the same turn, and cannot strike back.",
         .cost = 70,
-        .moves = 4,
+        .moves = 8,
         .moveClass = MC_Wheels,
         .attack = 9,
         .defense = 2,
@@ -20,6 +20,9 @@ const UnitStats& RocketLauncher::stats() const {
         .maxRange = 8,
         .researchCost = 40,
         .prerequisite = U_Artillery,
+        .researchColumn = 2,
+        .researchRow = 2,
+        .tileSetPicture = 227,
     };
     return kStats;
 }

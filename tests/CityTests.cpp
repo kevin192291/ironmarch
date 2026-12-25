@@ -21,9 +21,9 @@ TEST(City, StartsNeutralWithNoBuildings) {
 }
 
 TEST(City, TaxGrowsWithSize) {
-    EXPECT_EQ(City(0, "a", {0, 0}, 1).tax(), 6);
-    EXPECT_EQ(City(0, "a", {0, 0}, 2).tax(), 10);
-    EXPECT_EQ(City(0, "a", {0, 0}, 3).tax(), 14);
+    EXPECT_EQ(City(0, "a", {0, 0}, 1).tax(), 3);
+    EXPECT_EQ(City(0, "a", {0, 0}, 2).tax(), 6);
+    EXPECT_EQ(City(0, "a", {0, 0}, 3).tax(), 10);
     EXPECT_EQ(City(0, "a", {0, 0}, 4).tax(), 20);
 }
 
@@ -40,10 +40,10 @@ TEST(City, CapitalStartsWithAFactory) {
 TEST(Buildings, BankAddsHalfTheTaxRoundedUp) {
     City c(0, "a", {0, 0}, 3);  // tax 14
     c.addBuilding(B_Bank);
-    EXPECT_EQ(c.tax(), 14 + 7);
+    EXPECT_EQ(c.tax(), 10 + 5);
     City v(0, "v", {0, 0}, 1);  // tax 6... rounds (6 + 1) / 2 = 3
     v.addBuilding(B_Bank);
-    EXPECT_EQ(v.tax(), 9);
+    EXPECT_EQ(v.tax(), 5);
 }
 
 TEST(Buildings, UniversityResearchGrowsWithSize) {

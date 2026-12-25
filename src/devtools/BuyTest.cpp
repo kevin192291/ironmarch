@@ -118,7 +118,7 @@ int runBuyTest(const Args& a) {
     // The city window's list scrolls: 6 rows show at a time.
     const std::vector<int> list = g.unitsAt(cap->pos());
     const int last = list.back();
-    check(gs.cityOpen() && list.size() > 6 && gs.cityUnitRow(list.front()).x >= 0 && gs.cityUnitRow(last).x < 0,
+    check(gs.cityOpen() && list.size() > 6 && gs.unitRow(list.front()).x >= 0 && gs.unitRow(last).x < 0,
           "the city window lists the first 6 units, the rest are below");
     int scrolls = 0;
     click(button("Scroll down"));
@@ -127,22 +127,22 @@ int runBuyTest(const Args& a) {
         canvas.display();
         (void)canvas.getTexture().copyToImage().saveToFile(std::string(dir) + "/city_list.png");
     }
-    for (; scrolls < 40 && gs.cityUnitRow(last).x < 0; ++scrolls) click(button("Scroll down"));
-    check(gs.cityUnitRow(last).x >= 0 && gs.cityUnitRow(list.front()).x < 0,
+    for (; scrolls < 40 && gs.unitRow(last).x < 0; ++scrolls) click(button("Scroll down"));
+    check(gs.unitRow(last).x >= 0 && gs.unitRow(list.front()).x < 0,
           "the scroll bar's down arrow brings the last unit into view (" + std::to_string(scrolls) + " clicks)");
-    for (int i = 0; i < 40 && gs.cityUnitRow(list.front()).x < 0; ++i) {
+    for (int i = 0; i < 40 && gs.unitRow(list.front()).x < 0; ++i) {
         in.mouse = gs.cityListCenter();
         in.wheel = 1.f;
         step(1);
     }
-    check(gs.cityUnitRow(list.front()).x >= 0, "the mouse wheel scrolls back up");
+    check(gs.unitRow(list.front()).x >= 0, "the mouse wheel scrolls back up");
     if (tid >= 0 && g.unit(tid) && g.unit(tid)->pos() == cap->pos()) {
-        click(gs.cityUnitRow(tid));
+        click(gs.unitRow(tid));
         check(gs.selectedId() == tid, "picking it in the city window selects it");
         const MoveMap mm = g.moveMap(*g.unit(tid));
         P dest = kNoPos;
-        for (int i = 0; i < g.map.w * g.map.h && dest == kNoPos; ++i)
-            if (mm.stop[static_cast<size_t>(i)] && !g.cityAt(g.map.pos(i))) dest = g.map.pos(i);
+        for (P p : mm.stops())
+            if (dest == kNoPos && !g.cityAt(p)) dest = p;
         click(gs.tileToUi(dest));
         check(g.unit(tid) && g.unit(tid)->pos() == dest, "it drives out of the city on the same turn");
     }

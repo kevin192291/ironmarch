@@ -75,15 +75,15 @@ int runClickTest(const Args& a) {
     step(2);  // lay out the screen before computing click positions
     while (!gs.game().over && frames < 2000000) {
         Game& g = gs.game();
-        if (!g.players[static_cast<size_t>(g.current)].human || gs.busy() || gs.dialogOpen()) {
-            if (gs.dialogOpen() && !gs.busy() && g.players[static_cast<size_t>(g.current)].human) in.keys.push_back(sf::Keyboard::Key::Escape);
+        if (!g.player(g.current).human || gs.busy() || gs.dialogOpen()) {
+            if (gs.dialogOpen() && !gs.busy() && g.player(g.current).human) in.keys.push_back(sf::Keyboard::Key::Escape);
             step(1);
             continue;
         }
         const int me = g.current;
         // Recruit in every city with the money.
         for (City& c : g.cities)
-            if (c.owner() == me && g.recruit(c.id(), g.players[static_cast<size_t>(me)].money >= 45 && g.canRecruit(c, U_LightTank) ? U_LightTank : U_Infantry))
+            if (c.owner() == me && g.recruit(c.id(), g.player(me).money >= 45 && g.canRecruit(c, U_LightTank) ? U_LightTank : U_Infantry))
                 ++recruits;
         g.events.clear();
         int uid = -1;
@@ -116,20 +116,27 @@ int runClickTest(const Args& a) {
                 ++cityPicks;
                 // Big garrisons: scroll the list with the mouse wheel until the unit shows.
                 bool scrolled = false;
-                for (int i = 0; i < 160 && gs.cityUnitRow(uid).x < 0; ++i) {
+                for (int i = 0; i < 160 && gs.unitRow(uid).x < 0; ++i) {
                     in.mouse = gs.cityListCenter();
                     in.wheel = i < 80 ? -1.f : 1.f;  // down first, then back up
                     step(1);
                     scrolled = true;
                 }
                 if (scrolled) ++scrolledPicks;
-                click(gs.cityUnitRow(uid));
+                click(gs.unitRow(uid));
             }
+        }
+        if (g.workedMine(*before)) {  // a Truck at work is picked from the window of its mine
+            if (!gs.mineOpen()) {
+                std::printf("FAIL: clicking the mine at %d,%d did not open its window\n", before->pos().x, before->pos().y);
+                ++failures;
+            }
+            click(gs.unitRow(uid));
         }
         if (gs.selectedId() != uid) {
             std::printf("FAIL: clicking unit %d at %d,%d did not select it (units here %d, city %d, selected %d, dialog %d, ui %.0f,%.0f, row %.0f,%.0f)\n",
                         uid, before->pos().x, before->pos().y, g.countAt(before->pos()), g.cityAt(before->pos()) ? 1 : 0, gs.selectedId(), gs.dialogOpen() ? 1 : 0,
-                        gs.tileToUi(before->pos()).x, gs.tileToUi(before->pos()).y, gs.cityUnitRow(uid).x, gs.cityUnitRow(uid).y);
+                        gs.tileToUi(before->pos()).x, gs.tileToUi(before->pos()).y, gs.unitRow(uid).x, gs.unitRow(uid).y);
             ++failures;
             g.wait(uid);
             continue;
@@ -143,8 +150,7 @@ int runClickTest(const Args& a) {
             attack = true;
         } else {
             std::vector<P> opts;
-            for (int i = 0; i < g.map.w * g.map.h; ++i)
-                if (mm.stop[static_cast<size_t>(i)]) opts.push_back(g.map.pos(i));
+            opts = mm.stops();
             // Prefer unowned cities, sometimes one of our own cities that already holds units, then anywhere.
             for (P p : opts)
                 if (const City* c = g.cityAt(p); c && c->owner() != me) dest = p;
@@ -176,7 +182,7 @@ int runClickTest(const Args& a) {
             want = g.previewVolley(uid, dest);
         } else if (attack && rng.chance(0.5)) {
             // Half the attacks go through attack mode (A, then click the crosshair).
-            in.keys.push_back(sf::Keyboard::Key::A);
+            in.keys.push_back(sf::Keyboard::Key::F);
             step(1);
             if (!gs.aiming()) {
                 std::printf("FAIL: A did not put unit %d in attack mode\n", uid);

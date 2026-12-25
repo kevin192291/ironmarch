@@ -5,6 +5,7 @@
 - A C++20 compiler (tested with g++ 13)
 - CMake 3.20 or newer, and Ninja
 - SFML 3 (Graphics, Audio, Window, System)
+- nlohmann-json 3, for map files (Debian/Ubuntu: `sudo apt install nlohmann-json3-dev`)
 - GoogleTest for the unit tests (Debian/Ubuntu: `sudo apt install libgtest-dev`). Without it the
   game still builds and the unit tests are skipped.
 
@@ -37,8 +38,9 @@ ctest --preset debug             # all tests
   buildings, the roster, game rules and saving. Run them alone with
   `./build/debug/tests/ironmarch_tests`, or one group with `--gtest_filter='Combat.*'`.
 - **Whole-game checks** through the real program: `selftest` plays a full AI game, checking the
-  board after every turn and that a save loads back to the same game; `buytest` and `aimtest`
-  click through the City window and attack mode on a screen without a window.
+  board after every turn and that a save loads back to the same game; `buytest`, `basetest`, `aimtest`
+  and `airtest` click through the City window, choosing a base, attack mode, a transport flight and the zoomed map on a
+  screen without a window.
 
 Two longer checks are worth running before a change to the rules or the screen:
 
@@ -69,13 +71,14 @@ The same works for pictures: `--atlas` and `--shot` write identical PNGs for ide
   write; some older code was laid out by hand.
 - Classes and structs are `PascalCase`, functions and variables `camelCase`, constants `kName`,
   private members end in `_` (`hp_`).
-- One class per file for anything someone would look for by name (each unit, each building).
+- One class per file for anything someone would look for by name (each unit, building, window, map mode).
+- When a new kind of thing needs an `if` or a `switch` in several places, make it a virtual method instead.
 - Every header says what it is for in a comment at the top, or just above its class.
 - The build has no warnings with `-Wall -Wextra`; keep it that way.
 - `src/` is the include root: `#include "game/Game.hpp"`.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the classes, and has step-by-step guides to
-adding a unit or a building.
+adding a unit, a building, a window, a map mode or an animation.
 
 ## The game stays original
 

@@ -4,11 +4,34 @@
 // object can play every computer empire in a game; it remembers its plan for the turn in
 // progress (which neutral cities its units are already heading for, whether it has shopped).
 
+#include <cstdint>
+#include <memory>
 #include <set>
+#include <vector>
 
+#include "ai/CityGraph.hpp"
 #include "game/Game.hpp"
 
 namespace im {
+
+// Movement costs worked out outwards from one tile, as far as needed. The memory is kept from
+// search to search, so a small search costs little on any size of map.
+class TileSearch {
+public:
+    static constexpr int kFar = 1 << 28;  // not reached
+
+    void begin(int tiles);
+    int at(int tile) const { return stamp_[static_cast<size_t>(tile)] == now_ ? dist_[static_cast<size_t>(tile)] : kFar; }
+    void set(int tile, int d) {
+        stamp_[static_cast<size_t>(tile)] = now_;
+        dist_[static_cast<size_t>(tile)] = d;
+    }
+
+private:
+    std::vector<int> dist_;
+    std::vector<uint32_t> stamp_;
+    uint32_t now_ = 0;
+};
 
 class ComputerPlayer {
 public:
@@ -25,11 +48,20 @@ public:
         int pid = -1;
         int turn = -1;
         std::set<int> cityTargets;  // neutral cities a unit is already heading for
+        std::set<int> mineTargets;  // mines a Truck or Bulldozer is already heading for
         bool bought = false;        // purchases done this turn (new units then get to act)
+        int enemyAir = 0;           // enemy aircraft in sight near its cities when the turn began
+        int freeCities = 0;         // neutral cities next to its own
+    };
+    // What the AI works with: its plan, and memory it uses again and again.
+    struct Tools {
+        TurnPlan plan;
+        std::unique_ptr<CityGraph> graph;
+        TileSearch from, to, journey;
     };
 
 private:
-    TurnPlan plan_;
+    Tools tools_;
 };
 
 }  // namespace im

@@ -13,6 +13,7 @@ public:
         return "Units in this city heal 5 HP a turn instead of 2, and get treated at once.";
     }
     int cost() const override { return 60; }
+    Icon icon() const override { return Icon::Hospital; }
 
     int healPerTurn() const override { return 5; }
     void onBuilt(Game& game, City& city) const override;

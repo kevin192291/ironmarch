@@ -2,15 +2,46 @@
 // UnitRoster: owns every unit in a game, in the order they joined it. The order is part of the
 // rules (it breaks ties), so units keep it: removing one never reorders the rest. Copying a
 // roster copies every unit (each as its own class), so a copied Game is a separate board.
+//
+// Games can have tens of thousands of units, so nothing should look through all of them to find a
+// few: ask the roster by id, owner or place. Every answer is in the roster's order.
 
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "actors/units/Unit.hpp"
 
 namespace im {
+
+// Finds units by id, owner and place. Belongs to a roster; units report their moves to it.
+class UnitIndex {
+public:
+    using List = std::vector<Unit*>;  // in roster order
+
+    void add(Unit& u);
+    void remove(Unit& u);
+    void enter(Unit& u);  // it now stands at its position
+    void leave(Unit& u);  // it is about to stand somewhere else
+    Unit* find(int id) const;
+    const List& ownedBy(int player) const;
+    const List& cellOf(P p) const;  // everyone in the same 16x16 block of tiles as p
+    List inBox(P lo, P hi) const;
+    static bool before(const Unit* a, const Unit* b) { return a->seq_ < b->seq_; }
+
+private:
+    static uint64_t key(P p) { return static_cast<uint64_t>(static_cast<uint32_t>(p.y >> 4)) << 32 | static_cast<uint32_t>(p.x >> 4); }
+    static void insert(List& l, Unit* u);
+    static void erase(List& l, Unit* u);
+
+    std::unordered_map<int, Unit*> ids_;
+    std::unordered_map<uint64_t, List> cells_;
+    std::vector<List> owned_;
+    long long nextSeq_ = 0;
+};
 
 class UnitRoster {
     using Store = std::vector<std::unique_ptr<Unit>>;
@@ -50,8 +81,12 @@ public:
     UnitRoster() = default;
     UnitRoster(const UnitRoster& other);
     UnitRoster& operator=(const UnitRoster& other);
-    UnitRoster(UnitRoster&&) noexcept = default;
-    UnitRoster& operator=(UnitRoster&&) noexcept = default;
+    UnitRoster(UnitRoster&& other) : UnitRoster() { *this = std::move(other); }
+    UnitRoster& operator=(UnitRoster&& other) noexcept {
+        std::swap(units_, other.units_);
+        std::swap(index_, other.index_);
+        return *this;
+    }
     ~UnitRoster() = default;
 
     // Takes the unit and returns it, now owned by the roster.
@@ -60,12 +95,31 @@ public:
     const Unit* find(int id) const;
     // Removes the unit with this id (nothing happens if there is none).
     void remove(int id);
+    // Takes the unit off the map and hands it over (null if there is none): it boards a transport.
+    std::unique_ptr<Unit> take(int id);
     // Removes every unit `pred` picks.
     template <class Pred>
     void removeIf(Pred pred) {
+        for (const auto& u : units_)
+            if (pred(*u)) index_->remove(*u);
         std::erase_if(units_, [&](const std::unique_ptr<Unit>& u) { return pred(*u); });
     }
-    void clear() { units_.clear(); }
+    void clear() {
+        units_.clear();
+        index_ = std::make_unique<UnitIndex>();
+    }
+
+    // ---- lookups, all in roster order
+    const UnitIndex::List& ownedBy(int player) const { return index_->ownedBy(player); }
+    // Everyone from lo to hi, both included; and everyone within r tiles of p (a square).
+    UnitIndex::List inBox(P lo, P hi) const { return index_->inBox(lo, hi); }
+    UnitIndex::List near(P p, int r) const { return index_->inBox({p.x - r, p.y - r}, {p.x + r, p.y + r}); }
+    // Calls f(unit) for each unit on the tile. (f must not add, move or remove units.)
+    template <class F>
+    void eachAt(P p, F f) const {
+        for (Unit* u : index_->cellOf(p))
+            if (u->pos() == p) f(*u);
+    }
 
     std::size_t size() const { return units_.size(); }
     bool empty() const { return units_.empty(); }
@@ -80,6 +134,9 @@ public:
     const_iterator end() const { return const_iterator(units_.end()); }
 
 private:
+    Store::iterator locate(int id);
+
+    std::unique_ptr<UnitIndex> index_ = std::make_unique<UnitIndex>();  // (its address must not change: units point to it)
     Store units_;
 };
 

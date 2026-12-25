@@ -11,6 +11,7 @@ public:
     const char* name() const override { return "Bunker"; }
     const char* description() const override { return "+40% more defence for the units in this city."; }
     int cost() const override { return 50; }
+    Icon icon() const override { return Icon::Bunker; }
 
     int defenseBonusPct() const override { return 40; }
 };

@@ -11,6 +11,7 @@ public:
     const char* name() const override { return "Bank"; }
     const char* description() const override { return "+50% tax income from this city, starting now."; }
     int cost() const override { return 90; }
+    Icon icon() const override { return Icon::Bank; }
 
     int extraTax(int baseTax) const override { return (baseTax + 1) / 2; }
     void onBuilt(Game& game, City& city) const override;

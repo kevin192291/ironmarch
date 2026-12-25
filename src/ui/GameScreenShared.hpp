@@ -1,5 +1,5 @@
 #pragma once
-// Shared by the GameScreen source files (GameScreen*.cpp) only: layout sizes and small drawing helpers.
+// Shared by the parts of the game screen: layout sizes, and where tiles are in world pixels.
 
 #include <cmath>
 #include <string>
@@ -34,27 +34,12 @@ inline sf::Color msgColor(MsgKind k) {
 
 inline sf::Vector2f at(P p) { return {static_cast<float>(p.x) * kT, static_cast<float>(p.y) * kT}; }
 
-inline void addLine(sf::VertexArray& va, const Art& art, sf::Vector2f a, sf::Vector2f b, float th, sf::Color col) {
-    const sf::Vector2f d = b - a;
-    const float len = std::hypot(d.x, d.y);
-    if (len < 0.01f) return;
-    const sf::Vector2f n{-d.y / len * th / 2.f, d.x / len * th / 2.f};
-    const sf::IntRect w = art.white();
-    const sf::Vector2f uv{static_cast<float>(w.position.x) + 0.5f, static_cast<float>(w.position.y) + 0.5f};
-    const sf::Vertex v[4] = {{a + n, col, uv}, {b + n, col, uv}, {b - n, col, uv}, {a - n, col, uv}};
-    va.append(v[0]);
-    va.append(v[1]);
-    va.append(v[2]);
-    va.append(v[0]);
-    va.append(v[2]);
-    va.append(v[3]);
-}
+inline sf::Vector2f tileCenter(P p) { return at(p) + sf::Vector2f{kT / 2.f, kT / 2.f}; }
 
-// A unit type's name for n of them: "Artillery" and "Infantry" stay as they are; "Light Tank" becomes "Light Tanks".
-inline std::string plural(int type, int n) {
-    std::string s = unitKind(type).name();
-    if (n != 1 && !s.empty() && s.back() != 'y') s += 's';
-    return s;
+// The flight of a shell from a to b, for s from 0 to 1: an arc, higher for longer shots.
+inline sf::Vector2f arcPoint(sf::Vector2f a, sf::Vector2f b, float s, float lift = 1.f) {
+    const float h = (6.f + std::hypot(b.x - a.x, b.y - a.y) * 0.3f) * lift;
+    return a + (b - a) * s - sf::Vector2f{0.f, h * 4.f * s * (1.f - s)};
 }
 
 }  // namespace im::screen

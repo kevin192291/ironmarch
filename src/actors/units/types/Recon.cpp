@@ -12,7 +12,7 @@ const UnitStats& Recon::stats() const {
         .name = "Recon",
         .description = "Fast armed jeep. Races ahead to claim distant cities.",
         .cost = 20,
-        .moves = 6,
+        .moves = 12,
         .moveClass = MC_Wheels,
         .attack = 4,
         .defense = 2,
@@ -20,6 +20,9 @@ const UnitStats& Recon::stats() const {
         .maxRange = 1,
         .researchCost = 0,
         .prerequisite = -1,
+        .researchColumn = 0,
+        .researchRow = 1,
+        .tileSetPicture = 210,
     };
     return kStats;
 }

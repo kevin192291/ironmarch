@@ -16,6 +16,8 @@ struct Args {
     bool clicktest = false;
     bool buytest = false;
     bool aimtest = false;
+    bool airtest = false;
+    bool basetest = false;
     int humans = 1;
     int turns = -1;
     uint64_t seed = 7;
@@ -28,6 +30,7 @@ struct Args {
     unsigned shotW = 1689;
     unsigned shotH = 950;
     std::string atlas;
+    bool install = false;  // put the game in the application menu
     float scale = 0.f;
     bool mute = false;
     int aiSpeed = 2;

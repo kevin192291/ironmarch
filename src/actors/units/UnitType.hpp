@@ -13,6 +13,16 @@ enum UnitType : int {
     U_RocketLauncher,
     U_BattleTank,
     U_HeavyTank,
+    U_AATank,
+    U_Drone,
+    U_Helicopter,
+    U_LightJet,
+    U_StrikeJet,
+    U_Warthog,
+    U_StealthBomber,
+    U_Galaxy,
+    U_Truck,
+    U_Bulldozer,
     U_Count
 };
 

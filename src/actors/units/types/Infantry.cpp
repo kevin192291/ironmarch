@@ -12,7 +12,7 @@ const UnitStats& Infantry::stats() const {
         .name = "Infantry",
         .description = "Cheap foot soldiers. Good for claiming cities and holding them.",
         .cost = 10,
-        .moves = 3,
+        .moves = 6,
         .moveClass = MC_Foot,
         .attack = 3,
         .defense = 3,
@@ -20,6 +20,9 @@ const UnitStats& Infantry::stats() const {
         .maxRange = 1,
         .researchCost = 0,
         .prerequisite = -1,
+        .researchColumn = 0,
+        .researchRow = 0,
+        .tileSetPicture = 217,
     };
     return kStats;
 }

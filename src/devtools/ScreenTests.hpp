@@ -11,5 +11,7 @@ int runUiTest(const Args& a);     // --uitest
 int runClickTest(const Args& a);  // --clicktest
 int runBuyTest(const Args& a);    // --buytest
 int runAimTest(const Args& a);    // --aimtest
+int runAirTest(const Args& a);    // --airtest
+int runBaseTest(const Args& a);   // --basetest
 
 }  // namespace im

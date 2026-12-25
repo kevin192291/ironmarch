@@ -12,7 +12,7 @@ const UnitStats& Bazooka::stats() const {
         .name = "Bazooka",
         .description = "Anti-tank soldiers: +60% attack against vehicles. Slow.",
         .cost = 25,
-        .moves = 2,
+        .moves = 4,
         .moveClass = MC_Foot,
         .attack = 5,
         .defense = 3,
@@ -20,6 +20,9 @@ const UnitStats& Bazooka::stats() const {
         .maxRange = 1,
         .researchCost = 12,
         .prerequisite = -1,
+        .researchColumn = 1,
+        .researchRow = 0,
+        .tileSetPicture = 247,
     };
     return kStats;
 }

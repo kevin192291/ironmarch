@@ -130,7 +130,7 @@ int runAimTest(const Args& a) {
     step(3);
     click(gs.tileToUi(gunPos));
     check(gs.selectedId() == gun, "clicking the Artillery selects it");
-    const auto* ab = button("Attack (A)");
+    const auto* ab = button("Attack (F)");
     check(ab && ab->enabled, "it has an Attack button");
     if (ab) click(ab->rect.getCenter());
     check(gs.aiming(), "Attack puts it in attack mode");
@@ -166,9 +166,9 @@ int runAimTest(const Args& a) {
     check(!gs.aiming() && gs.selectedId() < 0, "attack mode ends after firing");
     if (foot >= 0) {
         click(gs.tileToUi(inf));
-        in.keys.push_back(sf::Keyboard::Key::A);
+        in.keys.push_back(sf::Keyboard::Key::F);
         step(2);
-        check(gs.selectedId() == foot && gs.aiming(), "the A key puts the Infantry in attack mode");
+        check(gs.selectedId() == foot && gs.aiming(), "the F key puts the Infantry in attack mode");
         shot("aim_infantry.png");
         in.keys.push_back(sf::Keyboard::Key::Escape);
         step(2);
@@ -178,7 +178,7 @@ int runAimTest(const Args& a) {
         // A gun that has moved is finished for the turn: it cannot be picked to fire.
         g.unit(movedGun)->finish();
         click(gs.tileToUi(moved));
-        in.keys.push_back(sf::Keyboard::Key::A);
+        in.keys.push_back(sf::Keyboard::Key::F);
         step(2);
         check(gs.selectedId() != movedGun && !gs.aiming(), "an Artillery that has moved cannot fire");
     }
@@ -215,19 +215,19 @@ int runAimTest(const Args& a) {
             if (b.label.rfind(prefix, 0) == 0) return &b;
         return nullptr;
     };
-    // From the city list: pick one, then G aims all four, A goes back to one, G again to all.
+    // From the city list: pick one, then G aims all four, F goes back to one, G again to all.
     click(gs.tileToUi(cap->pos()));
     check(gs.cityOpen(), "clicking the capital opens it");
-    click(gs.cityUnitRow(guns[0]));
+    click(gs.unitRow(guns[0]));
     check(std::find(guns.begin(), guns.end(), gs.selectedId()) != guns.end() && !gs.aiming(), "an Artillery picked from the city list");
     const auto* tb = findButton("All 4 fire together");
     check(tb && tb->enabled, "the side panel offers 'All 4 fire together (G)'");
     in.keys.push_back(sf::Keyboard::Key::G);
     step(2);
     check(gs.aimingTogether(), "G aims all four together");
-    in.keys.push_back(sf::Keyboard::Key::A);
+    in.keys.push_back(sf::Keyboard::Key::F);
     step(2);
-    check(gs.aiming() && !gs.aimingTogether(), "A switches to aiming with one");
+    check(gs.aiming() && !gs.aimingTogether(), "F switches to aiming with one");
     in.keys.push_back(sf::Keyboard::Key::G);
     step(2);
     check(gs.aimingTogether(), "G switches back to all four");

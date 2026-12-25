@@ -1,7 +1,8 @@
 # Ironmarch
 
 An original turn-based strategy game for Linux, in C++20 with SFML 3. You command a modern army
-on a map you can see all at once. Walk your units into neutral cities to claim them for tax
+on a new random map every game, from 48x48 to 252x252 tiles, against as many rivals as you
+like. Walk your units into neutral cities to claim them for tax
 income and a strong defensive position, then build factories, banks and universities, research
 new units, and push the rival empires off the map. Grey bevelled windows and chunky pixel art
 in the style of late-90s PC strategy games.
@@ -11,13 +12,21 @@ Sans fonts (SIL Open Font License, see `assets/fonts`).
 
 ## Build
 
-Requires a C++20 compiler, CMake 3.20+, Ninja and SFML 3. GoogleTest is optional (unit tests).
+Requires a C++20 compiler, CMake 3.20+, Ninja, SFML 3 and nlohmann-json 3 (`nlohmann-json3-dev`). GoogleTest is optional (unit tests).
 
 ```sh
 cmake --preset release
 cmake --build --preset release
 ./build/release/ironmarch
 ```
+
+To put the game in your application menu, with the small tank as its icon:
+
+```sh
+./build/release/ironmarch --install
+```
+
+Run it again after moving the build folder or adding a tile set.
 
 The project opens as is in Kev-C++ (`ironmarch.kevc`), with toolbar buttons for the tests, the
 self-test and the sprite sheet. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and
@@ -27,6 +36,26 @@ Saves and the Hall of Fame are kept in `~/.local/share/ironmarch/` (or `$XDG_DAT
 
 ## How to play
 
+**The map.** Every new game makes a random map, most often 100x100 tiles and anything from 48x48 to
+252x252. Pick Small, Medium or Large to narrow it down. There is a city for every 27 tiles of land or so;
+roads join the towns, and most villages lie off them. The map is saved as a JSON file in
+`~/.local/share/ironmarch/maps/`, to play again (choose
+**Saved** in the New Game window) or to share: send the file, and the other player puts it in the
+same folder. [docs/MAP_FORMAT.md](docs/MAP_FORMAT.md) describes the format.
+
+**Tile sets.** The game draws its own pictures. To play with others, put a tile set (a `.Set` file: a 256-colour
+PCX picture with 32x32 tiles in the usual order, like `Standard.Set`) in `~/.local/share/ironmarch/tilesets/`
+and start the game again; the first one by name is used. Take it out to go back. Tile sets are other
+people's work, so none comes with the game.
+
+**Your base.** The game starts with the whole map in view. Move the mouse over it: a green **B**
+marks a place where your base can stand, a red one where it cannot (the status bar says why). Zoom
+in with the mouse wheel to choose the exact tile, and click. The computer players then take places
+of their own, well apart.
+
+**Rivals.** There is no limit: click the number in the New Game window and type one. Each needs room
+for a base, so a map that is full takes as many as fit and says so. Even a 48x48 map has room for over a hundred.
+
 Each empire starts with a capital (with a Factory) and three units. Every other city on the map
 is neutral. An empire that loses all its cities is out; the last one standing wins. With a turn
 limit, the highest score wins when it runs out.
@@ -35,9 +64,31 @@ limit, the highest score wins when it runs out.
 enemies it can attack, and the rest of the map dims. Point at a blue tile to see the route,
 click it, and the unit walks there. Point at a red enemy to see exactly how much damage each
 side will take, and click to attack (the unit moves next to the enemy first if needed).
-Right-click or Esc cancels. Each unit moves once and attacks once per turn; grey units are done.
+Right-click or Esc cancels. A unit can move in as many steps as you like until its movement points
+are used up. It attacks once per turn, and that ends its turn. Grey units are done.
 
-**Cities.** Walk any unit into a neutral city to claim it. An enemy city can be captured once
+What a tile costs a ground unit depends on the land. Aircraft pay 1 everywhere.
+
+| Land | On foot | Wheels | Tracks |
+| --- | --- | --- | --- |
+| Road, bridge, city | 1 | 1 | 1 |
+| Plains | 2 | 2 | 2 |
+| Sand, snow | 3 | 4 | 3 |
+| Forest | 3 | 6 | 4 |
+| Hills | 4 | 6 | 4 |
+| Swamp | 4 | 8 | 6 |
+| Mountains | 6 | no | no |
+
+**Mines.** Gold mines (+20 credits a turn), coal mines (+14) and wood mills (+10) lie in the hills and
+forests. Drive a **Bulldozer** (25 credits) onto one, or beside it, and press B to open it. Then
+drive a **Truck** (20 credits) onto it: it brings in the money every turn for as long as it stays.
+A mine that is open but has no Truck stores up to 10 turns of credits for the next Truck to come.
+Click a mine to open its window. While your Truck works it you can add a factory there for 50 credits, and the
+mine makes 20% more for good.
+Mines belong to nobody, so guard your Trucks: a rival who destroys one can put theirs in its place.
+Both units are known from the start and need a Factory. The computer players work mines too.
+
+**Cities.** Walk any ground unit into a neutral city to claim it. An enemy city can be captured once
 nobody is standing in it. Cities pay tax every turn (more as they grow: Village, Town, City,
 Capital) and give the units inside +40% defence. Your own cities hold any number of units: with
 a unit selected, click a blue city tile to move in. Clicking a city otherwise always opens the
@@ -48,11 +99,12 @@ and neutral cities open read-only. In your city window you build and recruit:
 
 | Building | Cost | Effect |
 | --- | --- | --- |
-| Factory | 80 | Lets the city recruit vehicles |
+| Factory | 80 | Lets the city recruit vehicles and aircraft |
 | Bank | 90 | +50% tax from the city, paid from the moment it is built |
 | University | 100 | Discovers a unit type at once (you pick it), then makes research points for more (5 a turn in a village up to 11 in a capital) |
 | Bunker | 50 | +40% more defence for the unit in the city |
 | Hospital | 60 | Units heal 5 HP a turn there instead of 2; units inside are treated as soon as it is built |
+| Radar | 60 | Shows you enemy stealth aircraft within 8 tiles of the city |
 
 Everything you buy works at once. Recruit as many units as you can pay for: each appears inside
 the city, ready for orders on the same turn.
@@ -62,13 +114,38 @@ opens, you click the unit you want, it is unlocked and you are back in the city 
 After that, Universities make research points every turn; the top bar shows progress and how
 many turns are left. Points carry over if you switch.
 
-**Units.** Infantry and Recon are known from the start. Research unlocks Bazooka (strong against
+**Units.** Infantry, Recon, Truck and Bulldozer are known from the start. Research unlocks Bazooka (strong against
 vehicles), Light Tank, Artillery (long range: hits anything 2 to 6 tiles away), then Battle
 Tank and Rocket Launcher (3 to 8 tiles), then Heavy Tank. Guns cannot move and fire in the same
 turn, and nobody can strike back at them. Forests, hills and mountains protect the defender;
 roads are fast.
 
-**Attacking.** With a unit selected, press A or click Attack in the side panel. The map then
+**Aircraft.** They fly over any terrain, water and enemies included, and are built in a city with a
+Factory. Ground units cannot attack them or strike back at them, and aircraft cannot attack each
+other: only the AA Tank can hit them, from up to 3 tiles away, even after moving. The AA Tank cannot
+attack ground units. Aircraft get no cover, and they cannot claim or hold a city: one with only
+aircraft in it can be walked into.
+
+| Unit | Cost | Attack | Defence | Move | Research | |
+| --- | --- | --- | --- | --- | --- | --- |
+| AA Tank | 45 | 10 (air only) | 4 | 10 | 16 | Range 3; the only answer to aircraft |
+| Drone | 18 | 2 | 1 | 7 | 12 | Cheap, weak |
+| Helicopter | 45 | 6 | 4 | 6 | 22 | All-rounder |
+| Light Attack Jet | 60 | 7 | 4 | 9 | 25, after Drone | Quick |
+| Strike Jet | 95 | 9 | 5 | 14 | 40, after Light Attack Jet | Fast, very long reach |
+| Warthog | 110 | 13 | 10 | 6 | 55, after Helicopter | Slow, powerful, tough |
+| Stealth Bomber | 160 | 14 | 4 | 11 | 80, after Strike Jet | Invisible to enemies away from their Radars |
+| C-5 Galaxy | 70 | none | 6 | 10 | 25 | Carries 5 ground units |
+
+**Transport.** Select a C-5 Galaxy and press L to load the ground units in its city or beside it
+(or select a ground unit and press L to board, or click the plane's tile to move aboard). Fly, then
+press U, or click a passenger in the side panel: blue tiles show how far it can walk from the plane
+with the movement it has left. Click one and it goes there, and can still go on or attack; then the
+next passenger is up. In your own city, click the city to let it off inside. Getting aboard costs no
+movement. Load and unload as often as you like: the plane flies on until its
+own points are used up. If the plane is shot down, everyone aboard is lost. The computer players do not use it.
+
+**Attacking.** With a unit selected, press F or click Attack in the side panel. The map then
 shades the area the unit can hit this turn (for Artillery, a ring around it; for everyone else,
 the tiles next to anywhere it can reach), puts a crosshair on every enemy in reach, and the
 pointer becomes a crosshair. Point at an enemy to see the damage and, for guns, the arc the
@@ -90,18 +167,24 @@ it strikes back with what it has left.
 
 **Enemy turns** are animated so you can follow them: the acting unit is outlined in its colour,
 moves leave a trail, attacks draw a line to the target, and the status bar says what happened.
-Actions far from your units play at double speed. Hold Space to speed everything up, or set
+You see what happens within 10 tiles of your units and cities; the rest happens unseen. Hold Space to speed everything up, or set
 the speed (Normal, Fast, Instant) in the game menu.
 
 | Key | Action |
 | --- | --- |
 | Left click | Select a unit; move or attack with it; open a city (pick units inside from its list) |
-| A | Attack mode for the selected unit: shows its firing range, click an enemy to fire |
+| F | Attack mode for the selected unit: shows its firing range, click an enemy to fire |
 | G | Attack together: every ready unit of the selected kind in its city aims at once |
 | Right click / Esc | Leave attack mode, or cancel the selection (Esc with nothing selected opens the menu) |
 | N / Tab | Next unit that can still act |
 | Space | Selected unit is done for this turn (during enemy turns: hold to speed up) |
-| C | Manage the city under the selected unit |
+| B | Open the mine at the selected Bulldozer |
+| L / U | Load the selected C-5 Galaxy / choose who gets off and where (L with a ground unit: board one) |
+| C | Manage the city, or look at the mine, under the selected unit |
+| Mouse wheel, + / - | Zoom the map (also the buttons in its corner) |
+| W A S D / arrow keys | Scroll the zoomed map (Shift: faster) |
+| Left or middle button, held | Drag the zoomed map |
+| 0 / Home | Show the whole map |
 | R | Research |
 | Enter | End turn |
 | F5 / F9 | Quick save / quick load |
@@ -120,6 +203,9 @@ Several people can play at one PC (hotseat): each turn starts with a hand-over s
 ./build/release/ironmarch --clicktest --seed 1 --aispeed 1              # plays your side with real clicks, checks every order
 ./build/release/ironmarch --buytest --seed 7                            # buy a University, unlock, recruit and move, all in one turn
 ./build/release/ironmarch --aimtest --seed 3                            # attack mode, and four Artillery in a city firing together
+./build/release/ironmarch --airtest --seed 7                            # fly, load and unload a transport, open and work a mine, zoom and scroll
+./build/release/ironmarch --basetest --seed 5                           # choose a base on a large map, 40 rivals move, map files
+./build/release/ironmarch --selftest --players 500 --map 1500x1500 --turns 15  # the largest map, many empires
 ./build/release/ironmarch --uitest --seed 1                             # random clicks and keys through the UI
 ./build/release/ironmarch --shot out.png --turns 12 --dialog aim        # screenshot (dialogs: city research help menu gameover select aim route)
 ./build/release/ironmarch --shot out.png --turns 12 --anim 60           # 60 frames of the next enemy turn
@@ -127,7 +213,7 @@ Several people can play at one PC (hotseat): each turn starts with a hand-over s
 ```
 
 Test runs keep their saves in the system temp folder, not with your games. `ctest --preset release`
-runs the unit tests and the self, buy and aim tests.
+runs the unit tests and the self, buy, base, aim and air tests.
 
 ## Code layout
 
@@ -139,13 +225,13 @@ from `Building`.
 | Folder | What it holds |
 | --- | --- |
 | `src/actors` | `Actor`, units (`IUnit`, `Unit`, one class per kind in `units/types`), cities and buildings |
-| `src/game` | `Game` (the board and the rules), `Player`, the combat formula |
+| `src/game` | `Game` (the board and the rules), `Player`, `Pathfinder`, the combat formula |
 | `src/ai` | `ComputerPlayer`, the AI, one action at a time so the screen can animate each |
 | `src/world` | Terrain, the map and the map generator |
-| `src/save` | The save format, the data folder, the Hall of Fame |
-| `src/art`, `src/ui` | Sprite drawing, widgets, sound, the menu and the game screen |
+| `src/save` | The save format, map files, the data folder, the Hall of Fame |
+| `src/art`, `src/ui` | Sprite drawing, widgets, sound, the menu, and the game screen: one class per window, map mode, animation and panel |
 | `src/app`, `src/devtools` | `main`, the window, and the developer test tools |
 | `tests` | GoogleTest unit tests |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the class diagrams and step-by-step guides to
-adding a unit or a building.
+adding a unit, a building, a window, a map mode or an animation.

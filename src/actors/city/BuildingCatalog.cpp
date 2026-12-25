@@ -7,6 +7,7 @@
 #include "actors/city/buildings/Bunker.hpp"
 #include "actors/city/buildings/Factory.hpp"
 #include "actors/city/buildings/Hospital.hpp"
+#include "actors/city/buildings/Radar.hpp"
 #include "actors/city/buildings/University.hpp"
 
 namespace im {
@@ -23,6 +24,7 @@ BuildingCatalog::BuildingCatalog() {
     buildings_.push_back(std::make_unique<University>());
     buildings_.push_back(std::make_unique<Bunker>());
     buildings_.push_back(std::make_unique<Hospital>());
+    buildings_.push_back(std::make_unique<Radar>());
     for (int i = 0; i < size(); ++i)
         if (buildings_[static_cast<size_t>(i)]->type() != i)
             throw std::logic_error(std::string("BuildingCatalog: ") + buildings_[static_cast<size_t>(i)]->name() +

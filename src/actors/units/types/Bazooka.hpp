@@ -10,6 +10,7 @@ public:
     Bazooka(int id, int owner, P pos) : FootSoldier(id, owner, pos) {}
 
     UnitType type() const override { return U_Bazooka; }
+    UnitRole role() const override { return UnitRole::AntiTank; }
     const UnitStats& stats() const override;
     void paint(Canvas& canvas) const override;
     std::unique_ptr<Unit> clone() const override { return std::make_unique<Bazooka>(*this); }

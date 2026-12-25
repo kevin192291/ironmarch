@@ -3,14 +3,24 @@
 #include <stdexcept>
 #include <string>
 
+#include "actors/units/types/AATank.hpp"
 #include "actors/units/types/Artillery.hpp"
-#include "actors/units/types/Bazooka.hpp"
 #include "actors/units/types/BattleTank.hpp"
+#include "actors/units/types/Bazooka.hpp"
+#include "actors/units/types/Bulldozer.hpp"
+#include "actors/units/types/Drone.hpp"
+#include "actors/units/types/Galaxy.hpp"
 #include "actors/units/types/HeavyTank.hpp"
+#include "actors/units/types/Helicopter.hpp"
 #include "actors/units/types/Infantry.hpp"
+#include "actors/units/types/LightJet.hpp"
 #include "actors/units/types/LightTank.hpp"
 #include "actors/units/types/Recon.hpp"
 #include "actors/units/types/RocketLauncher.hpp"
+#include "actors/units/types/StealthBomber.hpp"
+#include "actors/units/types/StrikeJet.hpp"
+#include "actors/units/types/Truck.hpp"
+#include "actors/units/types/Warthog.hpp"
 
 namespace im {
 
@@ -29,6 +39,16 @@ UnitCatalog::UnitCatalog() {
     add<RocketLauncher>();
     add<BattleTank>();
     add<HeavyTank>();
+    add<AATank>();
+    add<Drone>();
+    add<Helicopter>();
+    add<LightJet>();
+    add<StrikeJet>();
+    add<Warthog>();
+    add<StealthBomber>();
+    add<Galaxy>();
+    add<Truck>();
+    add<Bulldozer>();
     if (size() != U_Count) throw std::logic_error("UnitCatalog: every UnitType needs a class");
 }
 

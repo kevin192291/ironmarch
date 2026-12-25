@@ -12,7 +12,7 @@ const UnitStats& BattleTank::stats() const {
         .name = "Battle Tank",
         .description = "Heavy armour and a big gun.",
         .cost = 75,
-        .moves = 5,
+        .moves = 10,
         .moveClass = MC_Tracks,
         .attack = 9,
         .defense = 8,
@@ -20,6 +20,9 @@ const UnitStats& BattleTank::stats() const {
         .maxRange = 1,
         .researchCost = 40,
         .prerequisite = U_LightTank,
+        .researchColumn = 2,
+        .researchRow = 1,
+        .tileSetPicture = 211,
     };
     return kStats;
 }

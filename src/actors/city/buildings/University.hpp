@@ -14,6 +14,7 @@ public:
         return "Discovers a new unit type at once (you pick it), then makes research points every turn.";
     }
     int cost() const override { return 100; }
+    Icon icon() const override { return Icon::University; }
 
     int researchPerTurn(const City& city) const override;  // village 5, town 7, city 9, capital 11
     void onBuilt(Game& game, City& city) const override;

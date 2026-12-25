@@ -12,7 +12,7 @@ const UnitStats& HeavyTank::stats() const {
         .name = "Heavy Tank",
         .description = "The strongest unit in the field. Slow and expensive.",
         .cost = 110,
-        .moves = 4,
+        .moves = 8,
         .moveClass = MC_Tracks,
         .attack = 12,
         .defense = 11,
@@ -20,6 +20,9 @@ const UnitStats& HeavyTank::stats() const {
         .maxRange = 1,
         .researchCost = 65,
         .prerequisite = U_BattleTank,
+        .researchColumn = 3,
+        .researchRow = 1,
+        .tileSetPicture = 218,
     };
     return kStats;
 }

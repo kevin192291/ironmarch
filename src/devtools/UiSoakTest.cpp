@@ -49,7 +49,8 @@ int runUiTest(const Args& a) {
     Rng rng(a.seed + 1);
     Input in;
     using K = sf::Keyboard::Key;
-    const K misc[] = {K::Space, K::N, K::C, K::R, K::H, K::Escape, K::Enter, K::Tab, K::F5, K::F1, K::T, K::A, K::G};
+    const K misc[] = {K::Space, K::N, K::C, K::R, K::H, K::Escape, K::Enter, K::Tab, K::F5, K::F1, K::T, K::F, K::G,
+                      K::L,     K::U, K::Equal, K::Hyphen, K::Left, K::Right, K::Up, K::Down, K::W, K::A, K::S, K::D};
     constexpr int kMisc = static_cast<int>(std::size(misc));
     const sf::Vector2f size{1689.f / 2.f, 950.f / 2.f};
     long frames = 0;

@@ -31,11 +31,12 @@ TEST(UnitCatalog, CreatesAFreshUnit) {
     EXPECT_EQ(u->name(), "Light Tank");
 }
 
-TEST(Units, VehiclesAreExactlyTheUnitsNotOnFoot) {
+TEST(Units, VehiclesAreExactlyTheUnitsOnWheelsOrTracks) {
     for (int t = 0; t < U_Count; ++t) {
         const Unit& k = unitKind(t);
-        EXPECT_EQ(k.isVehicle(), k.moveClass() != MC_Foot) << k.name();
-        EXPECT_EQ(k.needsFactory(), k.isVehicle()) << k.name();
+        EXPECT_EQ(k.isVehicle(), k.moveClass() != MC_Foot && !k.isAir()) << k.name();
+        EXPECT_EQ(k.isAir(), k.moveClass() == MC_Air) << k.name();
+        EXPECT_EQ(k.needsFactory(), k.moveClass() != MC_Foot) << k.name();
     }
 }
 
@@ -44,7 +45,7 @@ TEST(Units, StatsAreSane) {
         const Unit& k = unitKind(t);
         EXPECT_GT(k.cost(), 0) << k.name();
         EXPECT_GT(k.moves(), 0) << k.name();
-        EXPECT_GT(k.attack(), 0) << k.name();
+        EXPECT_EQ(k.attack() > 0, k.capacity() == 0 && !k.opensMines() && !k.haulsFromMines()) << k.name();  // transports and workers are unarmed
         EXPECT_GT(k.defense(), 0) << k.name();
         EXPECT_LE(k.minRange(), k.maxRange()) << k.name();
         EXPECT_EQ(k.isRanged(), k.maxRange() > 1) << k.name();

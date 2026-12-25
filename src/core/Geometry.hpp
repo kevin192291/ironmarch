@@ -14,6 +14,7 @@ struct P {
     constexpr bool operator!=(const P& o) const { return !(*this == o); }
     constexpr P operator+(P o) const { return {x + o.x, y + o.y}; }
     constexpr P operator-(P o) const { return {x - o.x, y - o.y}; }
+    constexpr P operator*(int k) const { return {x * k, y * k}; }
 };
 
 // "Nowhere": a position no tile has.

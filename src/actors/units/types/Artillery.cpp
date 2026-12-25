@@ -12,7 +12,7 @@ const UnitStats& Artillery::stats() const {
         .name = "Artillery",
         .description = "Long-range gun: shells targets 2 to 6 tiles away. Cannot move and fire in the same turn, and cannot strike back.",
         .cost = 40,
-        .moves = 4,
+        .moves = 8,
         .moveClass = MC_Tracks,
         .attack = 7,
         .defense = 2,
@@ -20,6 +20,9 @@ const UnitStats& Artillery::stats() const {
         .maxRange = 6,
         .researchCost = 20,
         .prerequisite = -1,
+        .researchColumn = 1,
+        .researchRow = 2,
+        .tileSetPicture = 220,
     };
     return kStats;
 }

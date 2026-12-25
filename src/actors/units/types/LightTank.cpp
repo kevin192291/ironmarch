@@ -12,7 +12,7 @@ const UnitStats& LightTank::stats() const {
         .name = "Light Tank",
         .description = "Fast, sturdy tank. The workhorse of an army.",
         .cost = 45,
-        .moves = 6,
+        .moves = 12,
         .moveClass = MC_Tracks,
         .attack = 6,
         .defense = 5,
@@ -20,6 +20,9 @@ const UnitStats& LightTank::stats() const {
         .maxRange = 1,
         .researchCost = 20,
         .prerequisite = -1,
+        .researchColumn = 1,
+        .researchRow = 1,
+        .tileSetPicture = 212,
     };
     return kStats;
 }

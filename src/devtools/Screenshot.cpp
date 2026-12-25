@@ -42,7 +42,14 @@ int runShot(const Args& a) {
     in.mouse = {-100.f, -100.f};
     if (a.menuShot) {
         MenuScreen menu(ui, art, snd);
+        for (const sf::Vector2f c : a.clicks) {
+            in.beginFrame();
+            in.mouse = in.pressPos[0] = c;
+            in.released[0] = true;
+            menu.frame(canvas, in, 0.016f);
+        }
         for (int f = 0; f < 3; ++f) {
+            in.beginFrame();
             menu.frame(canvas, in, 0.016f);
             canvas.display();
         }
@@ -55,6 +62,7 @@ int runShot(const Args& a) {
         s.seed = a.seed;
         s.humanNames = {"Commander"};
         s.humanColors = {0};
+        s.chooseBases = a.dialog == "place";
         game->newGame(s);
         const int turns = a.turns < 0 ? 0 : a.turns;
         ComputerPlayer ai;  // plays every empire, the human's too, to reach the turn wanted
@@ -71,7 +79,7 @@ int runShot(const Args& a) {
         if (a.animFrames < 0) {
             // Measure how long the computer players take, in seconds of animation.
             int f = 0;
-            while (f < 60 * 600 && (!gs.game().players[static_cast<size_t>(gs.game().current)].human || gs.busy())) {
+            while (f < 60 * 600 && (!gs.game().player(gs.game().current).human || gs.busy())) {
                 in.beginFrame();
                 gs.frame(canvas, in, 1.f / 60.f);
                 ++f;
@@ -106,12 +114,15 @@ int runShot(const Args& a) {
             P spot = kNoPos;
             if (a.dialog == "aim" && !targets.empty()) spot = targets.front();
             int best = -1;
-            for (int i = 0; spot == kNoPos && i < g.map.w * g.map.h; ++i)
-                if (mm.stop[static_cast<size_t>(i)] && manhattan(g.map.pos(i), u.pos()) > best) best = manhattan(g.map.pos(i), u.pos());
-            for (int i = 0; spot == kNoPos && i < g.map.w * g.map.h; ++i)
-                if (mm.stop[static_cast<size_t>(i)] && manhattan(g.map.pos(i), u.pos()) == best) spot = g.map.pos(i);
+            if (spot == kNoPos)
+                for (P p : mm.stops())
+                    if (manhattan(p, u.pos()) > best) {
+                        best = manhattan(p, u.pos());
+                        spot = p;
+                    }
             if (spot != kNoPos) in.mouse = gs.tileToUi(spot);
         }
+        if (a.dialog == "place") in.mouse = gs.tileToUi({a.mapW / 2, a.mapH / 2});
         for (const sf::Vector2f c : a.clicks) {
             in.beginFrame();
             in.mouse = c;

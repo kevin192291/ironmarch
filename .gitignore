@@ -3,3 +3,5 @@ build/
 compile_commands.json
 *.png
 !assets/**/*.png
+# Tile sets hold artwork that is not ours to share.
+*.[Ss][Ee][Tt]

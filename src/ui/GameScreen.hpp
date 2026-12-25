@@ -1,104 +1,157 @@
 #pragma once
-// GameScreen: the map view where a game is played. Turns clicks and keys into Game actions and
-// animates what happened. Its code is split over GameScreen*.cpp by concern (see docs/ARCHITECTURE.md).
+// GameScreen: where a game is played. It owns the game and the parts of the screen, runs the frame,
+// and keeps what the parts share: who is looking, the selected unit, the active map mode, the open
+// window. The parts do the work (see docs/ARCHITECTURE.md):
+//
+//   MapView          draws the map            MapMode          what a click on the map does
+//   MapCamera        zoom and scrolling       UnitOrders       carries out orders
+//   AnimationPlayer  plays what happened      Dialog           the windows
+//   TopBar, SidePanel, StatusBar
 
-#include <deque>
-#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "ui/Art.hpp"
 #include "ai/ComputerPlayer.hpp"
 #include "game/Game.hpp"
+#include "ui/Art.hpp"
+#include "ui/ScreenPart.hpp"
 #include "ui/Sound.hpp"
 #include "ui/Ui.hpp"
+#include "ui/map/MapCamera.hpp"
 
 namespace im {
+
+class AnimationPlayer;
+class Dialog;
+class MapMode;
+class MapView;
+class SidePanel;
+class StatusBar;
+class TopBar;
+class UnitOrders;
 
 class GameScreen {
 public:
     enum class Action { None, ToMenu, Quit, LoadQuick };
 
+    // What the selected unit can do now, worked out once a frame.
+    struct Reach {
+        MoveMap moves;           // where it can go (or the passenger being sent out of it)
+        std::vector<P> targets;  // enemies it can attack
+        std::vector<int> squad;  // units that would attack together with it, itself included
+    };
+
     GameScreen(Ui& ui, Art& art, Sound& sound, std::unique_ptr<Game> game);
+    ~GameScreen();
     Action frame(sf::RenderTarget& target, Input& in, float dt);
-    Game& game() { return *g_; }
-    void setStatus(const std::string& s);
-    // For screenshots and tests: "city", "research", "help", "menu", "gameover", "select".
-    void openDialog(const std::string& which);
-    bool busy() const { return !anims_.empty(); }
-    // For tests: where tile p appears, in UI units (valid after the first frame).
-    sf::Vector2f tileToUi(P p) const {
-        const sf::Vector2f c{(static_cast<float>(p.x) + 0.5f) * 32.f, (static_cast<float>(p.y) + 0.5f) * 32.f};
-        return (mapOrigin_ + c * mapScale_) / ui_.scale;
-    }
-    bool dialogOpen() const { return dlg_ != Dlg::None; }
-    bool cityOpen() const { return dlg_ == Dlg::City; }
-    bool researchOpen() const { return dlg_ == Dlg::Research; }
-    sf::Vector2f researchBox(int type) const {
-        auto it = researchBoxes_.find(type);
-        return it == researchBoxes_.end() ? sf::Vector2f{-1.f, -1.f} : it->second.getCenter();
-    }
-    // Where the row for unit `uid` was drawn in the open city window (UI units), or {-1,-1}.
-    sf::Vector2f cityUnitRow(int uid) const {
-        auto it = cityRows_.find(uid);
-        return it == cityRows_.end() ? sf::Vector2f{-1.f, -1.f} : it->second.getCenter();
-    }
-    int selectedId() const { return sel_; }
-    // Middle of the unit list in the open city window (UI units), for scrolling it in tests.
-    sf::Vector2f cityListCenter() const { return cityList_.getCenter(); }
-    // Attack mode: the selected unit's firing range is shown and clicks fire at enemies.
-    bool aiming() const { return aiming_; }
-    // Attack together: every ready unit of the selected type in its city fires at the clicked enemy.
-    bool aimingTogether() const { return aiming_ && volley_; }
-    // For tests: how many shells or blows are playing at this moment (a salvo plays several at once).
-    int liveAttacks() const;
-    // The window shows a crosshair pointer while aiming over the map.
-    bool wantsCrosshair() const { return aiming_ && hover_ != kNoPos && dlg_ == Dlg::None; }
 
     static int aiSpeed;  // 0 normal, 1 fast, 2 instant
 
-private:
-    enum class Dlg { None, City, Research, Menu, Help, Handover, GameOver, ConfirmEnd };
+    // ---- the game and who is looking
+    Game& game() const { return *g_; }
+    int viewer() const { return viewer_; }
+    Player& me() const { return g_->player(viewer_); }
+    bool humanTurn() const;
+    bool canCommand() const;  // may the viewer give orders right now?
 
-    struct Anim {
-        Ev kind = Ev::Move;
-        int seq = 0;
-        int unit = -1;
-        int other = -1;
-        int player = -1;
-        P from = kNoPos;
-        P to = kNoPos;
-        std::vector<P> path;
-        int a = 0;
-        int b = 0;
-        float t = 0.f;
-        float dur = 0.f;
-        bool started = false;
-        bool hit = false;
-        bool countered = false;
-        bool ranged = false;   // a gun firing from afar: a shell flies to the target
-        float hitAt = 0.16f;   // when the blow lands
-        int hpA = 0, hpB = 0;  // attack: HP before it (attacker, defender)
-        int batch = 0;         // non-zero: plays together with the next anims of the same batch (a salvo)
-        float delay = 0.f;     // in a batch: when this one starts, counted from the batch's start
-        bool focus = true;  // involves the viewer: played at full length
-    };
-    struct Ghost {
-        std::shared_ptr<const Unit> u;  // a copy of a unit already gone from the game, still on screen
-        int seq = 0;  // shown until the anim with this seq starts
-    };
-    struct Floater {
-        sf::Vector2f pos;  // world pixels
-        std::string text;
-        sf::Color color;
-        float t = 0.f;
-    };
-    struct Boom {
-        sf::Vector2f pos;
-        float t = 0.f;
-        bool big = false;
-    };
+    // ---- tools and parts
+    Ui& ui() const { return ui_; }
+    Art& art() const { return art_; }
+    Sound& sound() const { return snd_; }
+    Input& input() const { return *in_; }
+    sf::RenderTarget& target() const { return *t_; }
+    float time() const { return time_; }
+    MapCamera& camera() { return camera_; }
+    AnimationPlayer& animations() { return *animations_; }
+    UnitOrders& orders() { return *orders_; }
+
+    // ---- selection
+    Unit* selected() const;
+    int selectedId() const { return sel_; }
+    void select(int uid);
+    void deselect();
+    void selectNext();
+    const Reach& reach() const { return reach_; }
+    P hover() const { return hover_; }      // the tile under the mouse, or kNoPos
+    void setHover(P p) { hover_ = p; }
+    P inspected() const { return inspect_; }  // the tile the side panel describes when the mouse is elsewhere
+    void inspect(P p) { inspect_ = p; }
+
+    // ---- map modes
+    MapMode& mode() const { return *mode_; }
+    void setMode(std::unique_ptr<MapMode> mode);
+    template <class M, class... Args>
+    void startMode(Args&&... args) {
+        setMode(std::make_unique<M>(*this, std::forward<Args>(args)...));
+    }
+    // Once the animations are done: select this unit, and aim with it if asked.
+    enum class ReAim { No, Alone, Together };
+    void selectLater(int uid, ReAim aim);
+
+    // ---- windows. open() replaces what is open; openOver() goes back to it when closed.
+    template <class D, class... Args>
+    void open(Args&&... args) {
+        show(std::make_unique<D>(*this, std::forward<Args>(args)...), false);
+    }
+    template <class D, class... Args>
+    void openOver(Args&&... args) {
+        show(std::make_unique<D>(*this, std::forward<Args>(args)...), true);
+    }
+    void openCity(int cityId);
+    void openMine(int mineId);
+    void closeDialog(const Dialog& dialog);
+    Dialog* dialog() const { return dialogs_.empty() ? nullptr : dialogs_.back().get(); }
+
+    // ---- turn flow
+    void playEvents(bool salvo = false);  // animates what the last order did. salvo: shells fly together
+    void requestEndTurn();                // asks first if units can still act
+    void endTurn();
+    void foundBase(P tile);
+    void quickSave();
+    void leave(Action action) { pending_ = action; }
+
+    // ---- telling the player things
+    void setStatus(const std::string& s);
+    void showBanner(const std::string& title, const std::string& sub, float seconds);
+    void ping(P tile);  // flashes a tile, scrolling to it
+    P pingTile() const { return pingTime_ > 0.f ? ping_ : kNoPos; }
+    float pingTime() const { return pingTime_; }
+    const std::string& hallOfFameNote() const { return hofNote_; }
+
+    // ---- for screenshots and tests
+    void openDialog(const std::string& which);  // "city", "research", "help", "menu", "gameover", "mine", "select"
+    bool busy() const;
+    sf::Vector2f tileToUi(P p) const { return camera_.tileToUi(p); }  // valid after the first frame
+    float zoom() const { return camera_.zoom(); }
+    bool dialogOpen() const { return !dialogs_.empty(); }
+    bool isOpen(const std::string& dialogName) const;
+    bool cityOpen() const { return isOpen("city"); }
+    bool researchOpen() const { return isOpen("research"); }
+    sf::Vector2f researchBox(int type) const;
+    bool mineOpen() const { return isOpen("mine"); }
+    sf::Vector2f unitRow(int uid) const;  // in the list of the open city or mine window
+    sf::Vector2f cityListCenter() const;
+    bool aiming() const;
+    bool aimingTogether() const;
+    int liveAttacks() const;        // how many shells or blows are playing at this moment
+    bool wantsCrosshair() const;    // the window shows a crosshair pointer while aiming over the map
+
+private:
+    void layout();
+    void detectTurnStart();
+    void startPlacing(const Player& p);
+    void runAi();
+    void handleKeys();
+    void refreshReach();
+    void showGameOver();
+    void recordHallOfFame();
+    void showHome();  // the player's capital, at a comfortable size
+    void drawBanner();
+    void drawDialog();
+    void show(std::unique_ptr<Dialog> dialog, bool keepOthers);
+    float speedFactor() const;
 
     Ui& ui_;
     Art& art_;
@@ -108,127 +161,43 @@ private:
     sf::RenderTarget* t_ = nullptr;
     Input* in_ = nullptr;
     Action pending_ = Action::None;
-    float W_ = 0.f, H_ = 0.f;
     float time_ = 0.f;
     float dt_ = 0.f;
 
-    // layout (UI units) and map placement (screen pixels)
-    sf::FloatRect rTop_, rSide_, rMap_, rStatus_;
-    sf::Vector2f mapOrigin_;  // screen pixels
-    float mapScale_ = 1.f;    // screen pixels per world pixel
-    int rtScale_ = 0;
-    std::unique_ptr<sf::RenderTexture> world_;
-    std::unique_ptr<sf::Text> mapText_;
+    MapCamera camera_;
+    std::unique_ptr<AnimationPlayer> animations_;
+    std::unique_ptr<UnitOrders> orders_;
+    std::unique_ptr<MapView> mapView_;
+    std::unique_ptr<TopBar> topBar_;
+    std::unique_ptr<SidePanel> sidePanel_;
+    std::unique_ptr<StatusBar> statusBar_;
+    sf::FloatRect rTop_, rSide_, rMap_, rStatus_;  // UI units
 
-    // interaction
     int viewer_ = 0;
     int sel_ = -1;
     P hover_ = kNoPos;
     P inspect_ = kNoPos;
-    P ping_ = kNoPos;
-    float pingTime_ = 0.f;
-    MoveMap mm_;
-    std::vector<P> targets_;
-    bool aiming_ = false;     // attack mode
-    bool volley_ = false;     // attack mode with the whole squad (all ready units of this type in the city)
-    std::vector<int> squad_;  // the selected unit's squad, itself included
-    int reAim_ = 0;           // after a volley: aim again once it has played (1 alone, 2 together)
-    int reSel_ = -1;          // after a volley: the unit to select once it has played
-    std::vector<char> zone_;  // tiles the selected unit can hit this turn (attack mode)
-    std::string hint_;
-    std::string status_;
-    float statusTime_ = 0.f;
+    Reach reach_;
+    int selectLater_ = -1;
+    ReAim reAim_ = ReAim::No;
+
+    std::unique_ptr<MapMode> mode_;
+    std::vector<std::unique_ptr<Dialog>> dialogs_;  // the last one is open; closing it goes back to the one before
+    const Dialog* dialogAtStart_ = nullptr;         // open when the frame began (keys only act on that one)
+    // Parts replaced during this frame. They may be the ones whose code is running, so they live until the next.
+    std::vector<std::unique_ptr<ScreenPart>> retired_;
+
     std::string banner_;
     std::string bannerSub_;
     float bannerTime_ = 0.f;
-    int logScroll_ = 0;
-    bool disbandArmed_ = false;
+    P ping_ = kNoPos;
+    float pingTime_ = 0.f;
 
-    // turn flow
     int lastTurn_ = -1;
     int lastPlayer_ = -1;
     bool gameOverShown_ = false;
     std::string hofNote_;
     float aiPause_ = 0.f;
-
-    // dialogs
-    Dlg dlg_ = Dlg::None;
-    Dlg dlgAtStart_ = Dlg::None;  // dialog open when the frame began (keys only act on those)
-    int dlgCity_ = -1;
-    bool researchIntro_ = false;
-    std::map<int, sf::FloatRect> cityRows_;  // unit rows in the city window, for tests
-    sf::FloatRect cityList_;                 // the unit list box in the city window
-    int cityScroll_ = 0;                     // first unit row shown in the city window
-    int cityScrollFor_ = -1;                 // the city that scroll position belongs to
-    std::map<int, sf::FloatRect> researchBoxes_;  // unit boxes in the research window, for tests  // research window opened right after the first University
-
-    // animation
-    std::deque<Anim> anims_;
-    int seq_ = 0;
-    int batchSeq_ = 0;
-    int curSeq_ = 0;
-    std::vector<Ghost> ghosts_;
-    std::map<int, int> hpOverride_;
-    std::map<int, int> ownerOverride_;
-    std::map<int, bool> faceLeft_;
-    std::vector<Floater> floaters_;
-    std::vector<Boom> booms_;
-    std::string caption_;  // what the computer player is doing right now, in words
-
-    Player& me() { return g_->players[static_cast<size_t>(viewer_)]; }
-    bool humanTurn() const;
-    bool canCommand() const;
-    void layout();
-    void placeMap();
-    P tileAtMouse() const;
-    sf::Vector2f tileCenter(P p) const;
-
-    void detectTurnStart();
-    void drainEvents(bool salvo = false);  // salvo: ranged attacks in this batch play together
-    void runAi();
-    void updateAnims(float dt);
-    void startAnim(Anim& a);
-    void stepAttack(Anim& a);
-    std::vector<const Anim*> liveAnims() const;  // the anims playing right now
-    float speedFactor() const;
-
-    Unit* selected();
-    void select(int uid);
-    void deselect();
-    void selectNext();
-    void clickTile(P t);
-    void doMove(P t);
-    void doAttack(P t);
-    void doVolley(P t);
-    void setAiming(bool on, bool together = false);
-    void computeZone(const Unit& u);
-    void requestEndTurn();
-    void endTurnNow();
-    void quickSave();
-    void recordHallOfFame();
-    void handleKeys();
-    void openCity(int cityId);
-
-    void drawWorld();
-    void drawMap();
-    void drawTopBar();
-    void drawSide();
-    void drawStatusBar();
-    void drawBanner();
-    void drawDialog();
-    void dlgCity();
-    void dlgResearch();
-    void dlgMenu();
-    void dlgHelp();
-    void dlgHandover();
-    void dlgGameOver();
-    void dlgConfirmEnd();
-    sf::FloatRect centered(float w, float h) const;
-    void closeDialog();
-    std::string unitLine(int type) const;
-    std::string unitLabel(int uid) const;
-    std::string researchEta(int type) const;  // "next turn", "3 turns", or "" without a University
-    void worldText(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color c, bool center, float outline = 0.f);
 };
 
 }  // namespace im

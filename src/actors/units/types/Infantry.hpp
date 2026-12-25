@@ -10,6 +10,7 @@ public:
     Infantry(int id, int owner, P pos) : FootSoldier(id, owner, pos) {}
 
     UnitType type() const override { return U_Infantry; }
+    UnitRole role() const override { return UnitRole::LineInfantry; }
     const UnitStats& stats() const override;
     void paint(Canvas& canvas) const override;
     std::unique_ptr<Unit> clone() const override { return std::make_unique<Infantry>(*this); }

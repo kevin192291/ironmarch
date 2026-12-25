@@ -12,7 +12,7 @@ struct Player {
     int id = 0;
     std::string name;    // the leader: "Chancellor Varn", or the name a human typed
     std::string empire;  // "Azure Concord"
-    int color = 0;       // index into the player colours (also picks the empire name)
+    int color = 0;       // picks the empire name and its colour; no two players have the same
     bool human = false;
     bool alive = true;
     int money = 0;
@@ -28,11 +28,16 @@ struct Player {
 
     bool knows(int unitType) const { return unlocked[static_cast<size_t>(unitType)]; }
     bool canAfford(int cost) const { return money >= cost; }
+    bool canResearch(int unitType) const;  // not known yet, and what comes before it is
+    void pickResearch();                   // keeps what is being researched, or picks the next if there is nothing
+    void learn(int unitType);              // knows it from now on, and has to pick something new to research
     // The first word of the empire's name: "Azure".
     std::string adjective() const;
 };
 
-// The empire name that goes with a player colour.
-const char* empireName(int color);
+// The empire and the leader that go with a player colour. Every number has names of its own,
+// however many empires play.
+std::string empireName(int color);
+std::string leaderName(int color);
 
 }  // namespace im

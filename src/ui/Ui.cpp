@@ -142,6 +142,8 @@ float Ui::text(const std::string& s, float x, float y, unsigned size, sf::Color 
 }
 
 std::vector<std::string> Ui::wrap(const std::string& s, float width, unsigned size) {
+    const auto key = std::make_tuple(s, width, size, scale);
+    if (const auto it = wrapped_.find(key); it != wrapped_.end()) return it->second;
     std::vector<std::string> out;
     std::istringstream para(s);
     std::string paragraph;
@@ -159,6 +161,8 @@ std::vector<std::string> Ui::wrap(const std::string& s, float width, unsigned si
         }
         out.push_back(line);
     }
+    if (wrapped_.size() > 400) wrapped_.clear();
+    wrapped_[key] = out;
     return out;
 }
 
