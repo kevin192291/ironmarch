@@ -111,6 +111,7 @@ bool Game::attack(int uid, P target) {
     u->markMoved();
     u->finish();
     const AttackPreview pv = preview(*u, spot, *d);
+    u->addExp();
     GameEvent e;
     e.kind = Ev::Attack;
     e.player = u->owner();

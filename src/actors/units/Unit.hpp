@@ -52,6 +52,7 @@ public:
 
     // ---- its state
     int hp() const { return hp_; }
+    double exp() const { return exp_; }
     bool isHurt() const { return hp_ < kMaxHp; }
     bool hasMoved() const { return moved_; }  // has left its tile this turn
     int movesUsed() const { return used_; }   // movement points spent this turn
@@ -78,6 +79,7 @@ public:
         used_ = 0;
     }
     void addKill() { ++kills_; }
+    void addExp() { exp_ = exp_ + 0.2; }
     // For loading saved games: the whole state at once. movesUsed -1: all of them if it has moved.
     void restore(int hp, bool moved, bool done, int kills, int movesUsed = -1);
 
@@ -120,6 +122,7 @@ private:
     long long seq_ = 0;           // its place in the roster's order
 
     int hp_ = kMaxHp;
+    double exp_ = 0;
     bool moved_ = false;
     bool done_ = false;
     int kills_ = 0;
